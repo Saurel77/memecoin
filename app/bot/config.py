@@ -298,6 +298,10 @@ SCHEMA: list[S] = [
         F("horizon_min", 30.0, "Durée du suivi",
           "Le pic est cherché sur cette durée après la décision. Le résultat arrive à la fin du suivi.",
           min=5, max=240, step=5, unit="min"),
+        F("tweets", True, "Lire le tweet de chaque coin (mode fantôme)",
+          "Pour chaque coin rattaché à un tweet, le bot lit le tweet (likes, vues, auteur, texte) chez FxTwitter "
+          "(gratuit, sans clé) deux fois : au début et vers 40 s. C'est seulement noté pour l'apprentissage : "
+          "aucune décision ne change. Si FxTwitter ne répond pas, le bot continue sans.", advanced=True),
         F("observe_during_position", True, "Continuer d'observer pendant une position (sans acheter)",
           "Quand une position est ouverte et que « Continuer à chercher pendant une position » est désactivé, le bot "
           "continue quand même d'analyser les nouveaux coins de la bonding curve, sans jamais les acheter : ils sont "

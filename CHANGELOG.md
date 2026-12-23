@@ -1,0 +1,33 @@
+# Journal des versions
+
+## 2026.12.23-2 — collecte des tweets des coins (mode fantôme)
+
+**Quoi.** Pour chaque coin de la bonding curve rattaché à un lien X, le bot lit le tweet chez FxTwitter (gratuit, sans
+clé) deux fois : dès qu'il a le lien, puis vers 38 s. Il note, sans rien changer à ses décisions :
+- l'engagement (likes, reposts, réponses, citations, favoris, vues), par minute d'âge du tweet, et sa vitesse entre
+  les deux lectures ;
+- l'auteur : abonnés, certification, âge du compte, bio « crypto », compte qui porte le nom du coin ;
+- le contenu : vidéo / photo, langue, longueur, nom / ticker / adresse du coin dans le texte, liens externes, GitHub ;
+- la répétition : rang du coin sur le même tweet, coins de la dernière heure sur ce tweet, issues des coins précédents
+  connues avant la décision, coins lancés sur les tweets du même auteur (7 j), relances du même nom / ticker (24 h) ;
+- l'âge du tweet à la création du coin (lu dans son identifiant, connu même si FxTwitter ne répond pas).
+Le tweet lui-même (texte, auteur, lectures) est gardé dans `outcomes.jsonl` (bloc `tweet`) pour d'autres analyses.
+Compteur « tweets lus » en bas de la page. Réglage avancé « Lire le tweet de chaque coin » (activé par défaut).
+
+**Pourquoi.** Tu veux que l'IA juge les tweets (coin répétitif, tweet intéressant, vrai projet). L'engagement au moment
+de la décision ne se rattrape pas après coup : il faut le noter en direct dès maintenant, puis le prouver.
+Ce que disent déjà les anciennes données (lien X des décisions passées, 2359 coins jugés au net, sortie standard) :
+- 1043 des 1279 coins à tweet sont lancés moins de 5 min après le tweet ;
+- tous les groupes perdent environ 10 % : 1er coin d'un tweet −12,0 % (1038), 2e −9,6 % (125), 6e et plus −10,9 % (46) ;
+  ticker déjà lancé 3 fois ou plus en 24 h : −11,1 % et 4,7 % de trades gagnants (contre 7,4 % sans relance) ;
+- ajoutée au décideur, aucune variable de répétition n'est prouvée sur des jours jamais vus (meilleure : « auteur :
+  coins morts vite », +1,7 pt sur le top 20 %, 3 jours gagnés sur 15).
+Les variables lues chez FxTwitter seront jugées de la même façon dès 300 coins jugés (`tools\variables.py tweet`).
+
+## 2026.12.23-1 — correctifs, expérience réelle du décideur, simulation plus réaliste
+
+- Apprentissage du score qui plantait (« int too large to convert to float ») ; comptage des trades qui plantait
+  (« deque mutated during iteration »).
+- Le décideur compare ses vrais trades au rejeu de leur sortie : 40 trades, prévu −4,8 %, rejoué −9,7 %, réel −13,9 %.
+  Dès 30 trades, l'écart (s'il est négatif) est retiré avant de choisir la marge : l'IA ne peut que devenir plus prudente.
+- Toutes les ventes automatiques simulées partent 1,5 s après la décision, au prix relu ; le rejeu vend 2 s plus tard.
