@@ -47,7 +47,8 @@ EXPLORE_TOP = 0.10                # exploration : part des coins les mieux class
 # Sur ses 40 premiers achats : prévu −4,8 %, rejoué −9,7 %, réel −13,9 % en moyenne. Le rejeu est donc un peu trop
 # beau ; dès qu'il y a assez de trades comparables, l'écart moyen (réel − rejoué) est retiré des résultats de
 # validation avant de choisir une marge. Seulement s'il est négatif : l'expérience ne peut que rendre l'IA plus prudente.
-EXPERIENCE_SINCE = "2026-12-09"   # coûts simulés corrigés le 08/12 au soir : trades d'avant pas comparables
+EXPERIENCE_SINCE = "2026-12-15"   # sans sortie enregistrée avec le trade : seulement les réglages de sortie actuels
+                                  # (profil « claude » changé le 14/12 ; coûts simulés corrigés le 08/12)
 EXPERIENCE_MIN = 30               # trades comparables minimum pour corriger
 EXPERIENCE_CAP = 15.0             # correction maximale (points)
 
@@ -401,10 +402,15 @@ def experience(rows: list[dict], journal: dict[str, dict], cfg) -> dict:
         t = journal.get(r.get("mint"))
         if r.get("decision") != "ACHAT" or not ia.get("buy") or not t or not t["ferme"]:
             continue
-        if t["date"][:10] < EXPERIENCE_SINCE or ia.get("sortie") not in pols or ia.get("esperance") is None:
+        pol = ia.get("politique")              # sortie exacte du trade (depuis 2026.12.23-1)
+        if pol is None:
+            if t["date"][:10] < EXPERIENCE_SINCE or ia.get("sortie") not in pols:
+                continue
+            pol = pols[ia["sortie"]]
+        if ia.get("esperance") is None:
             continue
         pts = aligned_points(r)
-        s = replay.simulate(pts, pols[ia["sortie"]], costs) if pts else None
+        s = replay.simulate(pts, pol, costs) if pts else None
         if s is None:
             continue
         prevu.append(float(ia["esperance"]))
