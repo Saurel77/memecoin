@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -252,6 +253,38 @@ class Appli(unittest.TestCase):
         (b / "app/appli").mkdir()
         self.assertEqual(self.tour(b, port), "v1")
         self.assertFalse((b / "app/neuf.py").exists())
+
+    def test_certificats_livres(self):
+        """Un PC dont Windows n'a pas le bon certificat : seul celui livré dans lib/certifi permet la connexion."""
+        b, port = self.pc("a")
+        pem = b / "cert.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+                        "-addext", "subjectAltName=DNS:localhost", "-keyout", str(b / "cle.pem"), "-out", str(pem)],
+                       check=True, capture_output=True)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(pem, b / "cle.pem")
+        g = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+        g.socket = ctx.wrap_socket(g.socket, server_side=True)
+        g.taille, g.prive, g.release = 1, True, None
+        self.publier(2)
+        g.maj = self.g.maj
+        threading.Thread(target=g.serve_forever, daemon=True).start()
+        code = ("import sys; sys.path.insert(0, '.'); from appli import maj, sync\n"
+                "print(maj.disponible()['numero']); s = sync.Sync()\ntry: s.connecter()\n"
+                "except Exception as e: print(type(e).__name__, e)")
+        def essai():
+            r = subprocess.run([sys.executable, "-c", code], cwd=b / "app", capture_output=True, text=True, env={
+                **os.environ, "no_proxy": "*", "MEMEBOT_API": f"https://localhost:{g.server_port}",
+                "MEMEBOT_MAJ_URL": f"https://localhost:{g.server_port}/maj"})
+            return r.stdout + r.stderr
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", essai())
+        (b / "app/lib/certifi").mkdir(parents=True)
+        shutil.copy(pem, b / "app/lib/certifi/cacert.pem")
+        sortie = essai()
+        self.assertTrue(sortie.startswith("2"), sortie)
+        self.assertNotIn("CERTIFICATE", sortie)
+        g.shutdown()
+        g.server_close()
 
     # ---------- synchronisation ----------
     def test_deux_pc(self):

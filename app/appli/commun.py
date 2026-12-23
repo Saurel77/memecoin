@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 import time
 from pathlib import Path
 
@@ -37,6 +38,16 @@ def journal(msg: str):
             fh.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
     except OSError:
         pass
+
+
+def contexte_ssl() -> ssl.SSLContext:
+    """Certificats de Windows + ceux livrés avec l'appli (lib/certifi). Windows ne télécharge certains certificats
+    qu'à la demande de ses propres programmes : sur un PC neuf, Python seul ne reconnaît pas GitHub."""
+    ctx = ssl.create_default_context()
+    livres = APP / "lib" / "certifi" / "cacert.pem"
+    if livres.is_file():
+        ctx.load_verify_locations(cafile=str(livres))
+    return ctx
 
 
 def lire_json(p: Path, defaut=None):

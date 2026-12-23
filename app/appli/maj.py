@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from .commun import APP, BASE, ETAT, PROTEGES, depot, ecrire_json, journal, lire_json
+from .commun import APP, BASE, ETAT, PROTEGES, contexte_ssl, depot, ecrire_json, journal, lire_json
 
 PRECEDENT = BASE / "precedent"
 ECHANGE = ETAT / "echange.json"       # présent seulement pendant un échange (repris par memebot.pyw si coupure)
@@ -29,7 +29,7 @@ def _url(nom: str) -> str:
 
 def _lire(url: str, delai: float, maxi: int) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Memebot", "Cache-Control": "no-cache"})
-    with urllib.request.urlopen(req, timeout=delai) as r:
+    with urllib.request.urlopen(req, timeout=delai, context=contexte_ssl()) as r:
         data = r.read(maxi + 1)
     if len(data) > maxi:
         raise ValueError("fichier trop gros")

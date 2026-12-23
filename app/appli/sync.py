@@ -27,7 +27,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from .commun import APP, BASE, ETAT, depot, ecrire_json, journal, lire_cles, lire_json
+from .commun import APP, BASE, ETAT, contexte_ssl, depot, ecrire_json, journal, lire_cles, lire_json
 
 FICHE = ETAT / "sync.json"
 SAUVEGARDES = BASE / "sauvegardes"
@@ -56,7 +56,7 @@ class Sync:
         self.jeton = lire_cles().get("MEMEBOT_SYNC_TOKEN")
         self.depot = depot().get("donnees")
         self.api = (os.environ.get("MEMEBOT_API") or "https://api.github.com").rstrip("/")
-        self.ouvrir = urllib.request.build_opener(_SansJeton()).open
+        self.ouvrir = urllib.request.build_opener(_SansJeton(), urllib.request.HTTPSHandler(context=contexte_ssl())).open
         self.release: dict | None = None
         f = lire_json(FICHE)
         if not f.get("pc"):
