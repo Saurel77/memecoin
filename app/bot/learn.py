@@ -58,7 +58,17 @@ def _log1p(v):
 def _binom_tail(k: int, n: int, p: float) -> float:
     """P(X >= k) pour X ~ Binomiale(n, p)."""
     p = min(max(p, 1e-6), 1 - 1e-6)
-    return min(1.0, sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k, n + 1)))
+    if k <= 0:
+        return 1.0
+    if k > n:
+        return 0.0
+    # en logarithmes : math.comb(n, i) dépasse vite ce qu'un nombre à virgule peut contenir (portefeuilles avec
+    # plus de ~1 000 coins : « int too large to convert to float », l'apprentissage s'arrêtait — vu le 23/12/2026)
+    lp, lq = math.log(p), math.log(1 - p)
+    terms = [math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq
+             for i in range(k, n + 1)]
+    m = max(terms)
+    return min(1.0, math.exp(m) * sum(math.exp(t - m) for t in terms))
 
 
 def label(row: dict):
