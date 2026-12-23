@@ -528,9 +528,18 @@ async function loadDecider(){
     <table><tr><th>règle d'achat</th><th class="n">trades</th><th class="n">net moyen</th><th class="n">gagnants</th><th class="n">coins du direct</th><th class="n">coins de l'historique</th></tr>${rows}</table>
     <div class="reason" style="margin-top:6px">Pour comparer — net moyen si on achetait tous les coins : ${moy || "–"}.</div>
     <div class="qsgrp">Achats de l'IA en simulation (journal)</div>
-    <div>${a.trades ? `${a.trades} trades fermés · net ${p(a.pnl_moyen_pct)} en moyenne · ${fr(a.gagnants_pct, 0)} % gagnants · ${fr(a.pnl_sol, 4)} SOL` : "Aucun trade de l'IA fermé pour l'instant."}</div>`;
+    <div>${a.trades ? `${a.trades} trades fermés · net ${p(a.pnl_moyen_pct)} en moyenne · ${fr(a.gagnants_pct, 0)} % gagnants · ${fr(a.pnl_sol, 4)} SOL` : "Aucun trade de l'IA fermé pour l'instant."}</div>
+    ${expLine(r.experience)}`;
 }
 const nfr = v => v == null ? "–" : Number(v).toLocaleString("fr-FR", {maximumFractionDigits: 0});
+function expLine(e){
+  if (!e) return "";
+  const p = v => v == null ? "–" : (v > 0 ? "+" : "") + fr(v, 1) + " %";
+  const corr = e.correction ? `<b>correction appliquée : ${fr(e.correction, 1)} pts</b> sur la validation (l'IA tient compte de son expérience)`
+    : e.trades < e.min_trades ? `correction dès ${e.min_trades} trades comparables` : "pas de correction (le réel ne fait pas moins bien que le rejeu)";
+  return `<div class="reason" style="margin-top:6px" title="Achats de l'IA depuis le ${esc(e.depuis || "")} : ce qu'elle prévoyait, ce que donne le rejeu de la sortie choisie, et le résultat réel du trade simulé">
+    Expérience réelle : ${e.trades} trade${e.trades > 1 ? "s" : ""} comparable${e.trades > 1 ? "s" : ""} · prévu ${p(e.prevu_moyen)} · rejoué ${p(e.rejoue_moyen)} · réel ${p(e.reel_moyen)} · ${corr}</div>`;
+}
 async function loadCreditsTop(){
   const r = await fetchJson("/api/credits");
   if (!r) return;
