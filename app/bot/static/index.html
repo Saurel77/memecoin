@@ -437,7 +437,7 @@
     <div class="reason" style="margin-top:10px">Ventes uniquement (P&amp;L réalisé). En dollars, conversion au cours actuel du SOL.</div>
   </div>
 </div>
-<footer><span><span id="dot" class="dot"></span><span id="conn">flux…</span></span><span id="tpm"></span>
+<footer><span><span id="dot" class="dot"></span><span id="conn">flux…</span></span><span id="tpm"></span><span id="twInfo" title="Tweets des coins lus chez FxTwitter (mode fantôme : noté pour l'apprentissage, aucune décision ne change)"></span>
   <span id="perf" title="Mémoire utilisée par le bot et durée moyenne d'un tour du moteur"></span>
   <span style="margin-left:auto">Clic sur un nom → page du token sur Terminal</span></footer>
 <script>
@@ -1072,6 +1072,9 @@ function render(s){
   if (sel.dataset.opts !== opts && document.activeElement !== sel) { sel.innerHTML = opts; sel.dataset.opts = opts; }
   const sh = s.stream || {};
   $("#tpm").innerHTML = sh.trades_per_min == null ? "" : `trades/min <b style="color:var(--text)">${sh.trades_per_min}</b>`;
+  const tw = s.tweets;
+  $("#twInfo").innerHTML = !tw ? "" : `tweets lus <b style="color:var(--text)">${tw.lectures}</b>`
+    + (tw.echecs ? ` · échecs ${tw.echecs}` : "") + (tw.en_pause ? ` · en pause ${tw.en_pause} s` : "");
   $("#blockAlert").classList.toggle("hidden", !s.buy_block);
   if (s.buy_block) $("#blockText").innerHTML = /perte du jour/.test(s.buy_block)
     ? `⏸ <b>Achats suspendus</b> : ${esc(s.buy_block)} (limite ${fr(s.max_daily_loss_pct,0)} %). Le bot continue d'analyser les coins (notés « non acheté ») et reprend les achats à minuit. Pour changer la limite : Réglages → Gestion du risque → « Perte max par jour ».`

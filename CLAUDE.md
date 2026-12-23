@@ -128,6 +128,16 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
 - `tools/nets_manquants.py` (2026.12.14-1) : résultat net des lignes d'avant le 06/12 (trade réel pour les achats,
   sinon bougies rejouées, relues chez GeckoTerminal si besoin) → `data/nets_rattrapage.jsonl`, sans toucher
   `outcomes.jsonl` ; lecture fusionnée `outcomes.load_results` / `merge_catchup` (utilisée par `tools\replay.py`).
+- `bot/tweets.py` (2026.12.23-2, `TweetWatch`) : tweet rattaché au coin, MODE FANTÔME (aucune décision ne change).
+  Lecture chez FxTwitter (`api.fxtwitter.com/2/status/:id`, `/2/profile/:pseudo` : gratuit, sans clé, non officiel ;
+  joignable depuis le PC, pas depuis le shell de Claude) à la réception du lien puis vers 38 s (`SECOND_READ_AGE`) ;
+  pause croissante après 3 échecs ou un 429. Variables `tw_*` dans les photos et la décision (engagement, auteur, média,
+  nom / ticker / adresse dans le texte, liens) + répétition (`TweetIndex` : rang sur le même tweet, issues connues des
+  coins précédents, coins de l'auteur sur 7 j, `nom_relances_24h`, `ticker_relances_24h`), âge du tweet tiré de son
+  identifiant (`tweet_time`). Le tweet lui-même (texte, auteur, 1re et dernière lecture) : bloc `tweet` de
+  `outcomes.jsonl`. Réglage `analysis.tweets` (défaut dans `bot/config.py`). Candidates : `decider.TWEET_FEATURES`,
+  hors `FEATURES` sans preuve ; essai : `tools\variables.py tweet_repetition` (anciens coins aussi) et `tweet`
+  (coins lus en direct). Résultat du 23/12 (répétition, 2359 coins) : rien de prouvé.
 - Réglages : `config.yaml` (communs) + `profils/profil-N.yaml` ; schéma dans `bot/config.py`.
 
 ## Appli Windows, mises à jour et synchronisation (depuis le 23/12/2026)

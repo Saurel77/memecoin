@@ -196,6 +196,9 @@ def main():
     from bot.late import LateWatch          # point 5 : achat à 20 s / 90 s / 3 min, comparé seul (2026.12.08-3)
     engine.late_watch = LateWatch(data_dir, cfg_getter=lambda: engine.cfg)
     engine.late_watch.start()
+    from bot.tweets import TweetWatch       # tweet rattaché au coin, collecte en mode fantôme (2026.12.23-2)
+    engine.tweets = TweetWatch(data_dir, enabled=lambda: bool(getattr(engine.cfg.analysis, "tweets", True)))
+    engine.tweets.start()
     logging.getLogger().addHandler(UiLogHandler(engine))
 
     if mode == "live":
