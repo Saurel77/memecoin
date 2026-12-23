@@ -43,6 +43,12 @@ SEEN_TTL = 24 * 3600
 # du limiteur 1 req/s jusqu'à 1 s, arrivée dans un bloc 2 à 4 slots de 0,21 s). Pendant un rug, le pool chute encore.
 URGENT_EXIT_KINDS = frozenset({"stop", "trailing", "dev", "holder", "liquidity"})
 PAPER_SALE_DELAY_SEC = 1.5
+# Depuis 2026.12.23-1 : toutes les ventes automatiques (objectif, paliers, « ne décolle pas »…) et aussi celles des
+# coins de la courbe, pas seulement les urgences des migrés. Une vraie vente sur la courbe passe aussi par une
+# transaction (ordre PumpPortal + 2 à 4 blocs) ; mesuré le 08/12 sur 258 coins (tools/glissement.py) : après une
+# baisse, une vente 2 s plus tard perd 0,56 % de plus en moyenne et jusqu'à 5,7 % une fois sur dix. Sur les achats de
+# l'IA, les stops réels finissaient à −44,6 % (stop à −35 %). La vente manuelle reste immédiate.
+NO_DELAY_KINDS = frozenset({"manual"})
 
 
 class Engine:
@@ -212,6 +218,7 @@ class Engine:
             elif cmd == "sell":
                 pos = self.portfolio.positions.get(kw.get("mint"))
                 if pos:
+                    self._pending_sales.pop(pos.mint, None)
                     self.sell(pos, ExitDecision(1.0, "vente manuelle depuis l'interface", "manual"))
             elif cmd == "config":
                 was_dark = self.dark
@@ -875,6 +882,11 @@ class Engine:
             self._drop(t.mint)
             return False
         t.ai_exit, t.ai_mode = d["sortie"], d["mode"]
+        try:                                       # sortie exacte de ce trade, pour comparer réel et rejeu plus tard
+            from . import replay
+            f["ia"]["politique"] = replay.policy_from_cfg(self.exit_cfg_for(type("P", (), {"exit_name": d["sortie"]})()))
+        except Exception as exc:
+            log.debug("Politique de sortie non enregistrée : %s", exc)
         self._record_decision(t, "ACHAT", [reason], ev.details, features=f)
         if self.buy(t) and not self.cfg.position.scan_while_in_position:
             self._after_buy_cleanup()
@@ -1523,11 +1535,16 @@ class Engine:
         return liq
 
     def _delay_sale(self, pos: Position, t: TokenState | None, d: ExitDecision, now: float) -> bool:
-        """Simulation : vente d'urgence d'un token migré différée de PAPER_SALE_DELAY_SEC (temps d'une vraie
-        transaction), puis exécutée au prix du pool relu à ce moment-là (`_pending_sales_step`)."""
-        if self.executor.name != "paper" or d.kind not in URGENT_EXIT_KINDS or t is None or not t.migrated \
-                or not t.pair_address or t.pair_address in self._amm_bad \
-                or not hasattr(self.analyzer.rpc, "get_amm_reserves"):
+        """Simulation : vente automatique différée de PAPER_SALE_DELAY_SEC (temps d'une vraie transaction), puis
+        exécutée au prix relu à ce moment-là (`_pending_sales_step`) : pool PumpSwap pour un migré, bonding curve
+        sinon."""
+        if self.executor.name != "paper" or d.kind in NO_DELAY_KINDS or t is None:
+            return False
+        if t.migrated:
+            if not t.pair_address or t.pair_address in self._amm_bad \
+                    or not hasattr(self.analyzer.rpc, "get_amm_reserves"):
+                return False
+        elif not t.bonding_curve_key or not hasattr(self.analyzer.rpc, "get_curve_reserves"):
             return False
         self._pending_sales[pos.mint] = (d, now + PAPER_SALE_DELAY_SEC)
         log.info("⏳ Vente de %s décidée (%s) : exécutée dans %.1f s, délai d'une vraie transaction",
@@ -1549,6 +1566,9 @@ class Engine:
         souvent encore chuté entre-temps (12/12/2026 : 13 ventes sur 63 optimistes de plus de 5 %, surtout des stops,
         PANIK vendu x0,50 alors que le pool réel donnait ≈ 1/7 de ce prix). Une baisse est acceptée telle quelle ; une
         hausse de plus de x3 vient d'un mauvais pool : ignorée, comme dans `_refresh_amm_positions`."""
+        if t is not None and not t.migrated and t.bonding_curve_key:
+            self._refresh_curve(t)                 # courbe relue au moment où la vente arriverait (1 crédit)
+            return
         if t is None or not t.migrated or not t.pair_address or t.pair_address in self._amm_bad \
                 or not hasattr(self.analyzer.rpc, "get_amm_reserves"):
             return

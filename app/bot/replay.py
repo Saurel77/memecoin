@@ -29,6 +29,11 @@ TP_MARGIN = 1.03            # mode « mise » : on revend la mise + 3 % (comme l
 # 258 coins (tools/glissement.py) : vers 20 s, 0,1 SOL → +0,29 %, 0,2 → +0,58 %, 0,5 → +1,45 %. La courbe s'approfondit
 # quand le coin monte : à la vente, l'impact est plutôt plus faible (estimation prudente).
 CURVE_IMPACT_PCT_PER_SOL = 2.9
+# Délai entre le moment où une sortie se déclenche et celui où la vente arrive dans un bloc (23/12/2026) : lecture du
+# prix au plus toutes les secondes (≈ 0,5 s en moyenne) + transaction ≈ 1,5 s (comme PAPER_SALE_DELAY_SEC du moteur).
+# Sur les points fins (~5 s), la vente se fait au prix interpolé EXEC_LATENCY_SEC plus tard : si le prix continue de
+# chuter (ou retombe juste après un pic), la vente en tient compte, comme une vraie transaction.
+EXEC_LATENCY_SEC = 2.0
 
 
 # ---------------------------------------------------------------------------- règles et coûts
@@ -107,7 +112,7 @@ def simulate(points: list, policy: dict, costs: dict) -> dict | None:
     ladder = list(policy.get("ladder") or [])
     sells = []
 
-    def sell(frac: float, px: float, why: str, t: float):
+    def _do_sell(frac: float, px: float, why: str, t: float):
         nonlocal tokens, received
         q = tokens * min(max(frac, 0.0), 1.0)
         if q <= 0:
@@ -120,12 +125,18 @@ def simulate(points: list, policy: dict, costs: dict) -> dict | None:
         return tokens * px * sell_k
 
     exit_t, exit_kind = None, None
-    for t, hi, lo, cl in points:
+    for i, (t, hi, lo, cl) in enumerate(points):
         if t < 0:                       # bougie de la décision : seule la clôture compte
             hi = lo = cl
+        drift = _latency_drift(points, i)
+
+        def sell(frac: float, px: float, why: str, t: float, _d=drift):
+            _do_sell(frac, max(px + _d, 1e-9), why, t)
         # 1. stop (avant l'objectif uniquement, comme le bot)
         if not tp_done and lo <= stop_x:
-            sell(1.0, _fill(stop_x * (1 - STOP_SLIP_PCT / 100), hi, lo, cl), "stop", t)
+            # point fin : prix réellement lu (déjà sous le stop) puis la latence ; bougie : glissement estimé
+            px = cl if hi == lo else _fill(stop_x * (1 - STOP_SLIP_PCT / 100), hi, lo, cl)
+            sell(1.0, px, "stop", t)
             exit_t, exit_kind = t, "stop"
             break
         # 2. trailing après l'objectif (plus haut des bougies précédentes)
@@ -173,11 +184,24 @@ def simulate(points: list, policy: dict, costs: dict) -> dict | None:
             break
     if tokens > 1e-12:                  # encore en position à la fin de la trajectoire : valeur à la dernière clôture
         last = points[-1]
-        sell(1.0, last[3], "fin des données", last[0])
+        _do_sell(1.0, last[3], "fin des données", last[0])
         exit_t, exit_kind = last[0], ("fin des données" if exit_kind is None else exit_kind)
     pnl = received - cost
     return {"pnl_pct": round(pnl / cost * 100, 2), "pnl_sol": round(pnl, 6), "sortie": exit_kind,
             "apres_min": exit_t, "objectif": tp_done, "ventes": len(sells)}
+
+
+def _latency_drift(points: list, i: int) -> float:
+    """Variation du prix (en x du prix d'achat) pendant EXEC_LATENCY_SEC après le point fin i, par interpolation avec
+    le point fin suivant. 0 pour une bougie (déjà jugée prudemment) ou sans point suivant assez proche."""
+    t, hi, lo, cl = points[i]
+    if hi != lo or i + 1 >= len(points):
+        return 0.0
+    t2, hi2, lo2, cl2 = points[i + 1]
+    dt = (t2 - t) * 60
+    if hi2 != lo2 or dt <= 0 or dt > 15:
+        return 0.0
+    return (cl2 - cl) * min(1.0, EXEC_LATENCY_SEC / dt)
 
 
 def _fill(level: float, hi: float, lo: float, cl: float) -> float:

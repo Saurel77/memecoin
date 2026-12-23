@@ -90,6 +90,10 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   `LiveExecutor` ne ferme pas le compte),
   impact de l'ordre selon la mise (`replay.CURVE_IMPACT_PCT_PER_SOL`, mesuré par `tools/glissement.py`) + marge
   `paper.extra_slippage_pct` (0,5 %). `tools/decomposition.py --mises` : mises 0,1 / 0,2 / 0,5 SOL.
+- Expérience réelle du décideur (2026.12.23-1, `decider.experience`) : achats de l'IA comparés au rejeu de leur sortie
+  (exacte depuis 2026.12.23-1 : `features.ia.politique` ; sinon trades depuis `EXPERIENCE_SINCE`). Dès `EXPERIENCE_MIN`
+  (30) trades, l'écart moyen réel − rejoué, s'il est négatif, est retiré de la validation avant de choisir une marge
+  (plafond 15 pts) : ne peut que rendre l'IA plus prudente. Statut `experience` dans `data/decider.json`.
 - `bot/late.py` (`LateWatch`) : compare seul l'achat à 20 s / 90 s / 3 min dès 300 coins jugés par âge
   (`tools\variables.py achat_tardif`) → `data/decision_tardive.json` + bandeau. Jamais appliqué sans accord.
 - `tools/fills_migres.py` : achats / ventes simulés des migrés comparés au pool PumpSwap réel (même ordre rejoué sur les
@@ -98,6 +102,10 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   Vente simulée d'un migré : pool relu au moment de la vente (`Engine._reread_pool_for_sale`, 2026.12.12-2).
   Vente d'urgence d'un migré en simulation (stop, trailing, créateur, gros holder, liquidité) : exécutée 1,5 s après la
   décision (`PAPER_SALE_DELAY_SEC`, `Engine._pending_sales`, 2026.12.12-3).
+  Depuis 2026.12.23-1 : TOUTE vente automatique simulée (objectif, paliers, « ne décolle pas »… ; courbe et migrés) est
+  exécutée 1,5 s après la décision, au prix relu à ce moment-là (`NO_DELAY_KINDS` = vente manuelle seulement). Le rejeu
+  fait pareil sur les points fins : vente au prix interpolé `replay.EXEC_LATENCY_SEC` (2 s) plus tard ; un stop sur
+  point fin part du prix lu (plus de glissement forfaitaire de 10 %, gardé pour les bougies).
 - `bot/chart.py` (2026.12.13-1) : chart d'avant la décision, seconde par seconde depuis la création (champ `chart` de
   `outcomes.jsonl`, jusqu'à la photo à 3 min) ; `chart.of_row` la reconstitue à partir de `brut` pour les anciennes lignes
   (direct recalé sur la photo à 45 s). `tools/charts.py` : inventaire, `--rattraper N` (3 min par Helius, ≈ 68 crédits
