@@ -68,7 +68,15 @@ class PumpPortalStream:
 
     def trades_last(self, seconds: float = 60) -> int:
         limit = time.time() - seconds
-        return sum(1 for t in reversed(self.trade_times) if t >= limit) if self.trade_times else 0
+        # copie d'abord : le fil de réception ajoute des trades pendant qu'on compte
+        # (« deque mutated during iteration », vu le 23/12/2026)
+        times = list(self.trade_times)
+        n = 0
+        for t in reversed(times):
+            if t < limit:
+                break
+            n += 1
+        return n
 
     def watched(self) -> set[str]:
         with self._lock:

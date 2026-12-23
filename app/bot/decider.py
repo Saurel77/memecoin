@@ -43,6 +43,14 @@ MARGINS = (0.0, 5.0, 10.0, 20.0)  # marges candidates (espérance nette minimale
 MIN_TRADES_FOR_MARGIN = 10        # une marge n'est retenue que si elle a fait assez de trades en validation
 EXPLORE_TOP = 0.10                # exploration : part des coins les mieux classés achetés quand rien n'est rentable
 
+# Expérience réelle (23/12/2026) : les achats de l'IA en simulation, comparés au résultat rejoué des mêmes coins.
+# Sur ses 40 premiers achats : prévu −4,8 %, rejoué −9,7 %, réel −13,9 % en moyenne. Le rejeu est donc un peu trop
+# beau ; dès qu'il y a assez de trades comparables, l'écart moyen (réel − rejoué) est retiré des résultats de
+# validation avant de choisir une marge. Seulement s'il est négatif : l'expérience ne peut que rendre l'IA plus prudente.
+EXPERIENCE_SINCE = "2026-12-09"   # coûts simulés corrigés le 08/12 au soir : trades d'avant pas comparables
+EXPERIENCE_MIN = 30               # trades comparables minimum pour corriger
+EXPERIENCE_CAP = 15.0             # correction maximale (points)
+
 # Façons de sortir proposées à l'IA : changements par rapport aux sorties du profil. Choisies a priori (pas
 # ajustées sur les données, pour ne pas sur-apprendre). Le stop passe par les garde-fous : jamais plus large
 # que celui du profil.
@@ -354,6 +362,69 @@ def pick_margin(wf: dict, direct: dict | None = None) -> tuple[float | None, dic
     return max(ok, key=lambda m: (table[m]["pnl_total_pct"], m)), table
 
 
+def _num(v) -> float:
+    try:
+        return float(str(v).replace(",", ".")) if v not in (None, "") else 0.0
+    except ValueError:
+        return 0.0
+
+
+def real_trades(journal_path: Path) -> dict[str, dict]:
+    """{mint: {"date", "pnl_pct", "ferme"}} depuis le journal des trades simulés (achat puis ventes)."""
+    import csv
+    out: dict[str, dict] = {}
+    try:
+        with open(journal_path, encoding="utf-8", newline="") as fh:
+            for t in csv.DictReader(fh, delimiter=";"):
+                m = t.get("mint")
+                if not m:
+                    continue
+                if t.get("action") == "ACHAT":
+                    out[m] = {"date": t.get("date", ""), "cost": -_num(t.get("sol")), "pnl": 0.0, "ferme": False}
+                elif m in out:
+                    out[m]["pnl"] += _num(t.get("pnl_sol"))
+                    out[m]["ferme"] = out[m]["ferme"] or t.get("trade_ferme") == "oui"
+    except OSError:
+        return {}
+    return {m: {"date": v["date"], "pnl_pct": v["pnl"] / v["cost"] * 100, "ferme": v["ferme"]}
+            for m, v in out.items() if v["cost"] > 0}
+
+
+def experience(rows: list[dict], journal: dict[str, dict], cfg) -> dict:
+    """Achats de l'IA : espérance prévue, résultat rejoué de la sortie choisie, résultat réel du trade simulé.
+    « correction » (≤ 0, en points) : à retirer des résultats rejoués, dès EXPERIENCE_MIN trades comparables."""
+    pols = policies(cfg)
+    costs = replay.costs_from_cfg(cfg)
+    prevu, rejoue, reel = [], [], []
+    for r in rows:
+        ia = (r.get("features") or {}).get("ia") or {}
+        t = journal.get(r.get("mint"))
+        if r.get("decision") != "ACHAT" or not ia.get("buy") or not t or not t["ferme"]:
+            continue
+        if t["date"][:10] < EXPERIENCE_SINCE or ia.get("sortie") not in pols or ia.get("esperance") is None:
+            continue
+        pts = aligned_points(r)
+        s = replay.simulate(pts, pols[ia["sortie"]], costs) if pts else None
+        if s is None:
+            continue
+        prevu.append(float(ia["esperance"]))
+        rejoue.append(_clip(s["pnl_pct"]))
+        reel.append(_clip(t["pnl_pct"]))
+    n = len(reel)
+    mean = (lambda xs: round(sum(xs) / len(xs), 1) if xs else None)
+    gap = round(sum(a - b for a, b in zip(reel, rejoue)) / n, 1) if n else None
+    corr = 0.0
+    if n >= EXPERIENCE_MIN and gap is not None and gap < 0:
+        corr = max(-EXPERIENCE_CAP, gap)
+    return {"trades": n, "min_trades": EXPERIENCE_MIN, "depuis": EXPERIENCE_SINCE, "prevu_moyen": mean(prevu),
+            "rejoue_moyen": mean(rejoue), "reel_moyen": mean(reel), "ecart_reel_rejoue": gap,
+            "correction": round(corr, 1)}
+
+
+def _shift(trades: list, pts: float) -> list:
+    return [(d, n, p + pts) for d, n, p in trades] if pts else trades
+
+
 # ---------------------------------------------------------------------------- le décideur
 class Decider:
     def __init__(self, data_dir: Path, cfg_getter=None):
@@ -361,6 +432,7 @@ class Decider:
         self.path = self.dir / "decider.json"
         self.outcomes_path = self.dir / "outcomes.jsonl"
         self.history_path = self.dir / "historique.jsonl"
+        self.journal_path = self.dir / "trades_paper.csv"
         self.cfg_getter = cfg_getter              # fonction qui renvoie les réglages actuels du profil
         self.models: dict[str, Linear] = {}
         self.margin: float | None = None
@@ -434,6 +506,7 @@ class Decider:
         if cfg is None:
             return self.status
         rows = training_rows(rows if rows is not None else self._rows())
+        exp = experience(rows, real_trades(self.journal_path), cfg)
         feats, ys, dates, srcs = labels(rows, cfg, with_sources=True)
         days = sorted({d[:10] for d in dates})
         st = {"coins": len(feats), "jours": len(days), "min_coins": MIN_ROWS, "min_jours": MIN_DAYS,
@@ -445,10 +518,11 @@ class Decider:
             return st
         wf = walk_forward(feats, ys, dates, srcs)
         ps = wf.get("par_source") or {}
-        margin, table = pick_margin({m: wf[m] for m in MARGINS},
-                                    {m: (ps.get(m) or {}).get("direct", []) for m in MARGINS})
-        table["exploration"] = _table(wf["exploration"])
-        by_src = {k: {src: _table((ps.get(k) or {}).get(src, [])) for src in ("direct", "historique")}
+        c = exp["correction"]                        # expérience réelle : rejeu ramené vers le réel (≤ 0)
+        margin, table = pick_margin({m: _shift(wf[m], c) for m in MARGINS},
+                                    {m: _shift((ps.get(m) or {}).get("direct", []), c) for m in MARGINS})
+        table["exploration"] = _table(_shift(wf["exploration"], c))
+        by_src = {k: {src: _table(_shift((ps.get(k) or {}).get(src, []), c)) for src in ("direct", "historique")}
                   for k in (*MARGINS, "exploration")}
         models = fit_all(feats, ys)
         explore = None if margin is not None else explore_threshold(models, feats)
@@ -462,6 +536,7 @@ class Decider:
             "validation": {str(k): v for k, v in table.items()},
             "validation_par_source": {str(k): v for k, v in by_src.items()},
             "sorties_choisies_validation": dict(by_exit),
+            "experience": exp,
             "moyenne_par_sortie_pct": {n: round(sum(y[n] for y in ys) / len(ys), 1) for n in EXITS},
             "poids": {n: {FEATURES[i][0]: round(m.w[2 * i], 2) for i in range(len(FEATURES))}
                       for n, m in models.items()},
