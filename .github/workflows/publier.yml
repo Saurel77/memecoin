@@ -1,0 +1,27 @@
+# À chaque modification sur main : tests, puis publication d'une version que les PC installent au lancement suivant.
+# Si un test échoue, rien n'est publié et les PC gardent la version en place.
+name: Publier
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "conf/**", "installeur/**", "outils/**", "tests/**", ".github/workflows/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publier
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r app/requirements-appli.txt
+      - run: python -m unittest discover -s tests -v
+      - run: sudo apt-get update -q && sudo apt-get install -y -q nsis
+      - run: python outils/fabriquer.py --numero ${{ github.run_number }} --depot ${{ github.repository }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v${{ github.run_number }}" dist/manifest.json dist/memebot-app.zip dist/Memebot-Setup.exe
+          --target "$GITHUB_SHA" --latest --title "Memebot n° ${{ github.run_number }}" --notes "Version publiée automatiquement."

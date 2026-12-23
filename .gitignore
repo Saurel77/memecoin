@@ -1,0 +1,7 @@
+*.pyc
+__pycache__/
+dist/
+data/
+.env
+mes-cles.txt
+memebot-cles*.txt

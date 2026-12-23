@@ -1,0 +1,9 @@
+# Versions exactes livrées avec l'appli Windows (Python 3.12). À changer volontairement, jamais en automatique.
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+PyYAML==6.0.5
+requests==2.34.2
+tzdata==2026.6
+urllib3==2.8.1
+websocket-client==1.9.2

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memebot</title>
+<meta name="description" content="Télécharger Memebot pour Windows. L'appli se met à jour toute seule.">
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#1a0f1f;color:#fff;font:17px/1.55 "Segoe UI",system-ui,sans-serif}
+.w{max-width:1000px;margin:0 auto;padding:0 22px}
+header{padding:72px 0 60px}
+header .w{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:40px;align-items:center}
+h1{font-weight:300;font-size:clamp(42px,8vw,68px);line-height:1.05;margin:0}
+header p{color:#d3c7df;font-size:19px;max-width:32em;margin:16px 0 28px}
+img{width:clamp(110px,20vw,190px);height:auto;display:block}
+.dl{display:inline-block;background:#ff8fa3;color:#1a0f1f;font-weight:600;font-size:18px;text-decoration:none;padding:15px 28px;border-radius:12px}
+a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.dl+small{display:block;margin-top:12px;color:#b3a1c6;font-size:15px}
+section{background:#24162b;padding:52px 0 64px}
+h2{font-weight:600;font-size:28px;margin:0 0 22px}
+ol{margin:0;padding:0 0 0 1.3em;display:grid;gap:16px;max-width:44em;color:#d3c7df}
+ol b{color:#fff}
+.n{max-width:44em;color:#b3a1c6;font-size:15px;margin:34px 0 0}
+@media(max-width:640px){header{padding:44px 0}header .w{grid-template-columns:1fr}img{order:-1}}
+</style>
+</head>
+<body>
+<header><div class="w">
+  <div>
+    <h1>Memebot</h1>
+    <p>Le bot de trading pump.fun, en appli Windows. Tu l'installes une fois, ensuite il se met à jour tout seul à chaque lancement.</p>
+    <a class="dl" id="dl" href="#">Télécharger pour Windows</a>
+    <small>Windows 10 ou 11, sans droits administrateur</small>
+  </div>
+  <img src="icon.png" alt="" width="190" height="190">
+</div></header>
+<section><div class="w">
+  <h2>Installer</h2>
+  <ol>
+    <li><b>Ouvre Memebot-Setup.exe.</b> Si Windows affiche « Windows a protégé votre ordinateur », clique sur « Informations complémentaires » puis « Exécuter quand même » : l'appli n'est pas signée.</li>
+    <li><b>Colle tes clés au premier lancement.</b> Elles restent sur ton PC. Le jeton GitHub sert à retrouver tes réglages et tes données d'un PC à l'autre.</li>
+    <li><b>Clique sur « Démarrer » dans l'appli.</b> Fermer la fenêtre arrête le bot.</li>
+  </ol>
+  <p class="n">Le bot démarre en simulation, sans argent réel. Les memecoins sont très risqués : la plupart perdent presque toute leur valeur.</p>
+</div></section>
+<script>
+{
+  // Page servie par GitHub Pages : proprietaire.github.io/depot -> dernière version publiée de ce dépôt.
+  const p = location.hostname.split(".")[0], d = location.pathname.split("/")[1];
+  document.getElementById("dl").href = `https://github.com/${p}/${d}/releases/latest/download/Memebot-Setup.exe`;
+}
+</script>
+</body>
+</html>

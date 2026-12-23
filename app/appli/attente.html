@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Memebot</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10141c;color:#eef2f6;font:16px/1.5 "Segoe UI",system-ui,sans-serif;padding:24px}
+main{width:min(520px,100%)}h1{font-size:34px;margin:0 0 6px;font-weight:600}#etape{color:#a9b4c0;font-size:17px;margin:0}
+.barre{height:4px;border-radius:4px;background:#242c38;overflow:hidden;margin:22px 0}.barre i{display:block;height:100%;width:35%;background:#54e28c;border-radius:4px;animation:va 1.4s ease-in-out infinite}
+@keyframes va{from{transform:translateX(-100%)}to{transform:translateX(300%)}}@media(prefers-reduced-motion:reduce){.barre i{animation:none;width:100%}}
+form{display:grid;gap:14px;margin-top:22px}label{display:grid;gap:5px;font-size:14px;color:#a9b4c0}label b{color:#eef2f6;font-size:15px}
+input{font:15px "Segoe UI",system-ui;padding:11px 12px;border-radius:8px;border:1px solid #38434f;background:#0a0d13;color:#eef2f6;width:100%}
+button{font:600 16px "Segoe UI",system-ui;padding:12px 20px;border:0;border-radius:8px;background:#54e28c;color:#07210f;cursor:pointer;justify-self:start}
+input:focus-visible,button:focus-visible{outline:2px solid #54e28c;outline-offset:2px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a0d13;padding:14px;border-radius:8px;font-size:13px;color:#ff9d9d}.note{font-size:14px;color:#a9b4c0;margin:0}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Memebot</h1><p id="etape" role="status">Démarrage…</p><div class="barre" id="barre"><i></i></div>
+<form id="cles" hidden autocomplete="off">
+<p class="note">Premier lancement sur ce PC. Colle tes clés, ou télécharge-les depuis ta page privée « Mes clés » : elles seront prises toutes seules.</p>
+<label><b>Adresse Helius (RPC_URL)</b><input id="rpc" type="password" placeholder="https://mainnet.helius-rpc.com/?api-key=…" required></label>
+<label><b>Clé Jupiter</b>Conseillée<input id="jup" type="password"></label>
+<label><b>Jeton GitHub</b>Pour retrouver tes réglages et tes données sur tous tes PC<input id="jet" type="password" placeholder="github_pat_…"></label>
+<button>Enregistrer et lancer</button><p class="note" id="msg" role="status"></p></form>
+<pre id="err" hidden></pre>
+</main><script>
+const $=i=>document.getElementById(i);
+$("cles").onsubmit=async e=>{e.preventDefault();$("msg").textContent="";
+ try{const r=await fetch("/appli/cles",{method:"POST",body:JSON.stringify({RPC_URL:$("rpc").value.trim(),JUPITER_API_KEY:$("jup").value.trim(),MEMEBOT_SYNC_TOKEN:$("jet").value.trim()})});
+ if(!r.ok)$("msg").textContent=(await r.json()).erreur||"Échec de l'enregistrement";}catch(x){$("msg").textContent="Échec de l'enregistrement"}};
+async function voir(){
+ try{const r=await fetch("/appli/etat",{cache:"no-store"});
+  if(r.ok){const s=await r.json();$("etape").textContent=s.etape;$("cles").hidden=!s.cles;$("barre").hidden=s.cles||!!s.erreur;$("err").hidden=!s.erreur;$("err").textContent=s.erreur;}
+  else if((await fetch("/api/state",{cache:"no-store"})).ok){location.reload();return}
+ }catch(e){}
+ setTimeout(voir,600)}
+voir();
+</script></body></html>

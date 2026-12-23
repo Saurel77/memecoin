@@ -1,0 +1,25 @@
+# ============================================================
+#  TES CLÉS — ne partage JAMAIS ce fichier (ni sur GitHub, ni à personne)
+#  Colle chaque valeur juste après le signe =, sans espace ni guillemets.
+#  Après une modification : ferme le bot et relance Memebot.
+# ============================================================
+
+# RPC Helius GRATUIT (indispensable). Sur helius.dev → RPC → copie la première ligne « RPC URL »
+# (elle commence par https://mainnet.helius-rpc.com/?api-key=)
+RPC_URL=
+
+# Clé API Jupiter gratuite (conseillée, pour les tokens migrés) : https://portal.jup.ag
+JUPITER_API_KEY=
+
+# ---------- UNIQUEMENT POUR LE MODE RÉEL (plus tard) ----------
+# Clé privée (base58) d'un portefeuille DÉDIÉ au bot, avec seulement ce que tu acceptes de perdre.
+WALLET_PRIVATE_KEY=
+# Sécurité : le mode réel ne démarre que si cette ligne vaut exactement JE_COMPRENDS_LES_RISQUES
+LIVE_TRADING_CONFIRM=
+
+# ---------- OPTIONNEL (payant, inutile par défaut) ----------
+PUMPPORTAL_API_KEY=
+
+# ---------- SYNCHRONISATION ENTRE TES PC ----------
+# Jeton GitHub limité au dépôt privé des données (lecture et écriture du contenu, rien d'autre).
+MEMEBOT_SYNC_TOKEN=

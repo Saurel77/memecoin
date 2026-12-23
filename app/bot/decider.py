@@ -1,0 +1,499 @@
+"""Décideur par token : l'IA choisit, coin par coin, s'il faut acheter et avec quelle façon de sortir.
+
+Remplace, pour les coins de la bonding curve, les seuils fixes de l'observation (acheteurs, achats, volume, ratio,
+market cap min/max, top 10…). Ce qui reste fixe, devant lui : pré-filtres on-chain (bundlers, insiders, snipers),
+lien X, Mayhem, portefeuilles liés, créateur qui vend, mint/freeze authority, et tous les garde-fous de
+bot/guardrails.py (mise, stop max, perte max du jour, mode réel).
+
+Comment il décide (à 20 s d'âge, l'âge de la « photo standard ») :
+1. il estime, pour chaque façon de sortir (EXITS), le résultat NET qu'aurait un achat maintenant ;
+2. il garde la meilleure ; il achète seulement si elle dépasse une marge (choisie sur les jours passés) ;
+3. si AUCUNE marge n'a été rentable sur les jours passés (cas au 07/12/2026 : tout est négatif une fois les frais
+   comptés), il passe en EXPLORATION : il achète seulement les coins qu'il classe dans ses 10 % meilleurs, pour
+   mesurer ses choix en simulation réelle. Ces achats sont marqués « exploration ».
+
+Comment il apprend : chaque coin suivi après coup (acheté ou non) a une photo à 20 s et une trajectoire ; le
+rejeu (bot/replay.py) donne son résultat net pour CHAQUE façon de sortir. Une régression linéaire (ridge,
+pur Python) par façon de sortir apprend à prédire ce résultat. Réentraînement toutes les 3 h.
+
+Évaluation honnête : jour par jour, entraîné uniquement sur les jours précédents (validation glissante).
+Il ne décide qu'en SIMULATION (jamais en mode réel tant qu'il n'est pas validé).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import threading
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from . import guardrails, replay
+
+log = logging.getLogger(__name__)
+
+DECISION_AGE = 20                 # s : âge de la décision (= première « photo standard »)
+MIN_ROWS = 300                    # coins d'entraînement minimum
+MIN_DAYS = 2                      # jours de données minimum
+RETRAIN_SEC = 3 * 3600
+PNL_CLIP = (-100.0, 150.0)        # résultats extrêmes ramenés (un x20 isolé ne doit pas tout dicter)
+L2 = 8.0                          # pénalité ridge (forte : peu de données)
+MARGINS = (0.0, 5.0, 10.0, 20.0)  # marges candidates (espérance nette minimale, %)
+MIN_TRADES_FOR_MARGIN = 10        # une marge n'est retenue que si elle a fait assez de trades en validation
+EXPLORE_TOP = 0.10                # exploration : part des coins les mieux classés achetés quand rien n'est rentable
+
+# Façons de sortir proposées à l'IA : changements par rapport aux sorties du profil. Choisies a priori (pas
+# ajustées sur les données, pour ne pas sur-apprendre). Le stop passe par les garde-fous : jamais plus large
+# que celui du profil.
+EXITS: dict[str, dict] = {
+    "rapide": {"take_profit_multiple": 1.3, "take_profit_mode": "tout", "stop_loss_pct": 20.0,
+               "no_takeoff_exit": True, "no_takeoff_minutes": 5.0},
+    "standard": {},
+    "coureur": {"take_profit_multiple": 2.0, "take_profit_mode": "mise", "stop_loss_pct": 25.0,
+                "trailing_stop_pct": 35.0},
+}
+
+# Communs à toutes les sorties de l'IA : seules les règles rejouables (objectif, stop, trailing, paliers, « ne décolle
+# pas », durée max) et les sorties de sécurité (créateur qui vend, gros holder, liquidité) s'appliquent. La sortie
+# « coin figé » du profil n'est pas rejouable : l'IA n'a jamais appris avec elle, elle ne s'applique donc pas
+# (07/12 : les deux positions TESLA SI « coureur » coupées à −9 % au bout de 60 s).
+AI_EXIT_COMMON = {"stall_exit": False}
+
+# Coins écartés par un garde-fou : ils n'arriveraient jamais jusqu'à l'IA, donc pas dans son apprentissage
+SAFETY_REASONS = ("portefeuilles liés", "mint authority", "freeze authority", "extensions Token-2022",
+                  "créateur banni", "impossible de lire le token")
+
+
+def _log1p(v):
+    if v is None:
+        return None
+    try:
+        return math.log1p(max(float(v), 0.0))
+    except (TypeError, ValueError):
+        return None
+
+
+FEATURES = [
+    ("créateur %", lambda f: _log1p(f.get("dev_pct"))),
+    ("bundlers %", lambda f: _log1p(f.get("bundle_pct"))),
+    ("insiders %", lambda f: _log1p(f.get("insider_pct"))),
+    ("snipers %", lambda f: _log1p(f.get("snipe_pct"))),
+    ("acheteurs", lambda f: _log1p(f.get("buyers"))),
+    ("achats", lambda f: _log1p(f.get("buys"))),
+    ("ventes", lambda f: _log1p(f.get("sells"))),
+    ("volume SOL", lambda f: _log1p(f.get("volume"))),
+    ("ratio achats/ventes", lambda f: None if f.get("ratio") is None else math.log(min(max(f["ratio"], 0.05), 50))),
+    ("market cap", lambda f: None if not f.get("mcap_usd") else math.log(max(f["mcap_usd"], 100))),
+    ("top 10 %", lambda f: _log1p(f.get("top10_pct"))),
+    ("plus gros %", lambda f: _log1p(f.get("max_wallet_pct"))),
+    ("variation 30 s", lambda f: None if f.get("change30") is None else max(min(f["change30"], 300), -90) / 100),
+    ("créateur a vendu %", lambda f: _log1p(f.get("dev_sold_pct"))),
+    ("portefeuilles gagnants", lambda f: _log1p(f.get("smart"))),
+]
+
+# Variables candidates (2026.12.08-2) : portefeuilles neufs parmi les 20 premiers acheteurs (bot/fresh.py). Pas dans
+# FEATURES tant que tools/variables.py (famille « neufs ») ne les a pas prouvées en résultat net sur des jours jamais vus.
+FRESH_FEATURES = [
+    ("neufs (20 premiers)", lambda f: _log1p(f.get("neufs_n")) if f.get("neufs_verifies") else None),
+    ("neufs % des acheteurs", lambda f: None if f.get("neufs_part_acheteurs") is None
+     else f["neufs_part_acheteurs"] / 100),
+    ("neufs % de l'offre", lambda f: _log1p(f.get("neufs_part_offre")) if f.get("neufs_verifies") else None),
+]
+
+
+# ---------------------------------------------------------------------------- façons de sortir
+def exit_overrides(cfg, name: str) -> dict:
+    """Changements de sortie autorisés par les garde-fous (le stop ne peut que se resserrer)."""
+    ov = {f"exit.{k}": v for k, v in {**AI_EXIT_COMMON, **EXITS.get(name, {})}.items()}
+    ok, _ = guardrails.filter_overrides(cfg, ov)
+    return {k.split(".", 1)[1]: v for k, v in ok.items()}
+
+
+def exit_cfg(cfg, name: str):
+    """Réglages du profil avec la façon de sortir `name`."""
+    from .config import Config
+    ov = exit_overrides(cfg, name)
+    if not ov:
+        return cfg
+    data = cfg.to_dict()
+    data["exit"].update(ov)
+    c = Config(data)
+    c.warnings = []
+    return c
+
+
+def policies(cfg) -> dict[str, dict]:
+    return {name: replay.policy_from_cfg(exit_cfg(cfg, name)) for name in EXITS}
+
+
+# ---------------------------------------------------------------------------- modèle linéaire
+class Linear:
+    def __init__(self, d: dict | None = None, features: list | None = None):
+        d = d or {}
+        self.mean, self.std, self.w = d.get("mean", []), d.get("std", []), d.get("w", [])
+        self.features = features or FEATURES          # autre liste : essais de variables (tools/variables.py)
+
+    @property
+    def ready(self) -> bool:
+        return len(self.w) == 2 * len(self.features) + 1
+
+    def vector(self, f: dict) -> list[float]:
+        out = []
+        for i, (_, fn) in enumerate(self.features):
+            try:
+                v = fn(f)
+            except Exception:
+                v = None
+            if v is None:
+                out += [0.0, 1.0]
+            else:
+                out += [(v - self.mean[i]) / (self.std[i] or 1.0), 0.0]
+        return out + [1.0]
+
+    def predict(self, f: dict) -> float:
+        return sum(a * b for a, b in zip(self.w, self.vector(f)))
+
+    def to_dict(self) -> dict:
+        return {"mean": self.mean, "std": self.std, "w": self.w}
+
+
+def _stats(feats: list[dict], features: list | None = None):
+    mean, std = [], []
+    for _, fn in features or FEATURES:
+        vals = []
+        for f in feats:
+            try:
+                v = fn(f)
+            except Exception:
+                v = None
+            if v is not None:
+                vals.append(v)
+        m = sum(vals) / len(vals) if vals else 0.0
+        s = math.sqrt(sum((v - m) ** 2 for v in vals) / len(vals)) if len(vals) > 1 else 1.0
+        mean.append(m)
+        std.append(s or 1.0)
+    return mean, std
+
+
+def fit_ridge(feats: list[dict], ys: list[float], l2: float = L2, features: list | None = None) -> Linear:
+    from .learn import _solve
+    mean, std = _stats(feats, features)
+    m = Linear({"mean": mean, "std": std}, features)
+    xs = [m.vector(f) for f in feats]
+    d = len(xs[0])
+    a = [[0.0] * d for _ in range(d)]
+    b = [0.0] * d
+    for x, y in zip(xs, ys):
+        for i in range(d):
+            if x[i]:
+                b[i] += x[i] * y
+                ai = a[i]
+                for j in range(d):
+                    if x[j]:
+                        ai[j] += x[i] * x[j]
+    for i in range(d - 1):                       # pas de pénalité sur le biais
+        a[i][i] += l2
+    m.w = _solve(a, b)
+    return m
+
+
+# ---------------------------------------------------------------------------- données
+def _is_migrated(r: dict) -> bool:
+    return str(r.get("source", "")).startswith("migr") or bool((r.get("features") or {}).get("migrated"))
+
+
+def aligned_points(r: dict, age: int = DECISION_AGE) -> list | None:
+    """Trajectoire du coin en multiple du prix À `age` s (20 s : moment où l'IA décide), à partir de celle
+    enregistrée depuis la décision des règles. Coin « mort » sans trajectoire : prix plat."""
+    f20 = (r.get("snapshots") or {}).get(str(age)) or {}
+    mc20, ref = f20.get("mcap_usd"), r.get("ref_mcap_usd")
+    pts = replay.merge_paths(r.get("path"), r.get("fine_path"))
+    if not pts:
+        if r.get("verdict") == "mort":
+            return [(0.0, 1.0, 1.0, 1.0), (30.0, 1.0, 1.0, 1.0)]
+        return None
+    if not mc20 or not ref or r.get("note"):
+        return None
+    k = ref / mc20                                 # prix à la décision des règles / prix à 20 s
+    if not 0.2 <= k <= 5:
+        return None
+    age_dec = (r.get("features") or {}).get("age")
+    shift = ((age_dec if age_dec is not None else DECISION_AGE) - age) / 60
+    out = [(0.0, 1.0, 1.0, 1.0)]
+    for t, hi, lo, cl in pts:
+        t2 = t + shift
+        if t2 <= 0:
+            continue
+        out.append((t2, hi * k, lo * k, cl * k))
+    if len(out) == 1:
+        return None
+    if shift > 0:                                  # entre 20 s et la décision, on ne connaît que le prix d'arrivée
+        out.insert(1, (shift, max(1.0, k), min(1.0, k), k))
+    return out
+
+
+def training_rows(rows: list[dict]) -> list[dict]:
+    out = []
+    for r in rows:
+        if _is_migrated(r) or r.get("decision") not in ("rejeté", "ACHAT", "non acheté", "historique"):
+            continue
+        if r.get("verdict") in ("aberrant", "introuvable", None):
+            continue
+        f = r.get("features") or {}
+        if f.get("snipe") or not (r.get("snapshots") or {}).get(str(DECISION_AGE)):
+            continue
+        first = (r.get("reasons") or [""])[0]
+        if any(s in first for s in SAFETY_REASONS):
+            continue
+        out.append(r)
+    return out
+
+
+def source_of(r: dict) -> str:
+    return "historique" if r.get("source") == "historique" else "direct"
+
+
+def labels(rows: list[dict], cfg, with_sources: bool = False):
+    """(photos à 20 s, {sortie: résultat net %}, dates[, sources]) pour les coins dont on peut rejouer la trajectoire.
+    sources : « direct » (vu par le bot) ou « historique » (reconstitué, tools/historique.py)."""
+    pols = policies(cfg)
+    costs = replay.costs_from_cfg(cfg)
+    feats, ys, dates, srcs = [], [], [], []
+    for r in rows:
+        pts = aligned_points(r)
+        if pts is None:
+            continue
+        res = {}
+        for name, pol in pols.items():
+            s = replay.simulate(pts, pol, costs)
+            if s is None:
+                break
+            res[name] = s["pnl_pct"]
+        if len(res) != len(pols):
+            continue
+        feats.append(r["snapshots"][str(DECISION_AGE)])
+        ys.append(res)
+        dates.append(r.get("date", ""))
+        srcs.append(source_of(r))
+    return (feats, ys, dates, srcs) if with_sources else (feats, ys, dates)
+
+
+def _clip(v: float) -> float:
+    return max(PNL_CLIP[0], min(PNL_CLIP[1], v))
+
+
+def fit_all(feats: list[dict], ys: list[dict], features: list | None = None) -> dict[str, Linear]:
+    return {name: fit_ridge(feats, [_clip(y[name]) for y in ys], features=features) for name in EXITS}
+
+
+def choose(models: dict[str, Linear], f: dict) -> tuple[str, float, dict]:
+    evs = {name: m.predict(f) for name, m in models.items()}
+    best = max(evs, key=evs.get)
+    return best, evs[best], evs
+
+
+def explore_threshold(models: dict[str, Linear], feats: list[dict]) -> float:
+    """Espérance prévue au-dessus de laquelle un coin fait partie des EXPLORE_TOP mieux classés."""
+    evs = sorted(choose(models, f)[1] for f in feats)
+    if not evs:
+        return float("inf")
+    return evs[min(len(evs) - 1, int(len(evs) * (1 - EXPLORE_TOP)))]
+
+
+def walk_forward(feats: list[dict], ys: list[dict], dates: list[str], sources: list[str] | None = None,
+                 features: list | None = None, min_train: int = 100) -> dict:
+    """Jour par jour : modèles entraînés sur les jours précédents seulement, décisions sur le jour suivant (jamais
+    vu). Renvoie, pour chaque marge candidate (et pour l'exploration), les trades qu'aurait faits l'IA :
+    [(date, sortie, résultat net %)]. Avec `sources`, aussi out["par_source"][marge][source] : mêmes trades,
+    séparés entre coins vus en direct et coins de l'historique."""
+    days = sorted({d[:10] for d in dates})
+    out = {m: [] for m in MARGINS}
+    out["exploration"] = []
+    split = {m: defaultdict(list) for m in (*MARGINS, "exploration")}
+    for day in days[1:]:
+        train_i = [i for i, d in enumerate(dates) if d[:10] < day]
+        test_i = [i for i, d in enumerate(dates) if d[:10] == day]
+        if len(train_i) < min_train or not test_i:
+            continue
+        models = fit_all([feats[i] for i in train_i], [ys[i] for i in train_i], features)
+        thr = explore_threshold(models, [feats[i] for i in train_i])
+        for i in test_i:
+            name, ev, _ = choose(models, feats[i])
+            for m in MARGINS:
+                if ev > m:
+                    out[m].append((dates[i], name, ys[i][name]))
+                    if sources:
+                        split[m][sources[i]].append((dates[i], name, ys[i][name]))
+            if ev >= thr:
+                out["exploration"].append((dates[i], name, ys[i][name]))
+                if sources:
+                    split["exploration"][sources[i]].append((dates[i], name, ys[i][name]))
+    if sources:
+        out["par_source"] = {m: dict(v) for m, v in split.items()}
+    return out
+
+
+def _table(trades: list) -> dict:
+    pnl = [p for _, _, p in trades]
+    return {"trades": len(pnl), "pnl_moyen_pct": round(sum(pnl) / len(pnl), 2) if pnl else None,
+            "pnl_total_pct": round(sum(pnl), 1),
+            "gagnants_pct": round(sum(p > 0 for p in pnl) / len(pnl) * 100, 1) if pnl else None}
+
+
+def pick_margin(wf: dict, direct: dict | None = None) -> tuple[float | None, dict]:
+    """Marge qui a donné le meilleur résultat net en validation (assez de trades). None : aucune n'est rentable.
+    `direct` ({marge: trades sur les coins vus en direct}) : par prudence, une marge n'est pas retenue si elle perd
+    sur les coins du direct (dès qu'il y en a assez) — l'historique est rejoué, pas vécu."""
+    table = {m: _table(trades) for m, trades in wf.items()}
+    ok = [m for m in MARGINS if table[m]["trades"] >= MIN_TRADES_FOR_MARGIN and table[m]["pnl_total_pct"] > 0]
+    if direct is not None:
+        ok = [m for m in ok if len(direct.get(m) or []) < MIN_TRADES_FOR_MARGIN or _table(direct[m])["pnl_total_pct"] > 0]
+    if not ok:
+        return None, table
+    return max(ok, key=lambda m: (table[m]["pnl_total_pct"], m)), table
+
+
+# ---------------------------------------------------------------------------- le décideur
+class Decider:
+    def __init__(self, data_dir: Path, cfg_getter=None):
+        self.dir = Path(data_dir)
+        self.path = self.dir / "decider.json"
+        self.outcomes_path = self.dir / "outcomes.jsonl"
+        self.history_path = self.dir / "historique.jsonl"
+        self.cfg_getter = cfg_getter              # fonction qui renvoie les réglages actuels du profil
+        self.models: dict[str, Linear] = {}
+        self.margin: float | None = None
+        self.explore: float | None = None
+        self.status: dict = {"etat": "en attente de données"}
+        self.lock = threading.Lock()
+        self._stop = threading.Event()
+        try:
+            d = json.loads(self.path.read_text(encoding="utf-8"))
+            self.models = {k: Linear(v) for k, v in (d.get("models") or {}).items()}
+            self.margin = d.get("margin")
+            self.explore = d.get("explore")
+            self.status = d.get("status") or self.status
+            if set(self.models) != set(EXITS) or not all(m.ready for m in self.models.values()):
+                self.models = {}                   # ancienne version : réentraînement
+        except (OSError, ValueError):
+            pass
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.models)
+
+    def decide(self, f: dict) -> dict:
+        """{"buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration"} pour une photo à 20 s.
+        mode : « rentable » (espérance > marge validée) ou « exploration » (parmi les mieux classés)."""
+        with self.lock:
+            models, margin, explore = self.models, self.margin, self.explore
+        if not models:
+            return {"buy": False, "mode": None, "sortie": None, "esperance": None, "toutes": {}, "marge": margin,
+                    "raison": "pas encore entraînée"}
+        name, ev, evs = choose(models, f)
+        mode = None
+        if margin is not None:
+            mode = "rentable" if ev > margin else None
+        elif explore is not None and ev >= explore:
+            mode = "exploration"
+        return {"buy": mode is not None, "mode": mode, "sortie": name, "esperance": round(ev, 1),
+                "toutes": {k: round(v, 1) for k, v in evs.items()}, "marge": margin,
+                "seuil_exploration": None if explore is None else round(explore, 1)}
+
+    @staticmethod
+    def _read(path: Path) -> list[dict]:
+        rows = []
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        continue
+        except OSError:
+            pass
+        return rows
+
+    def _rows(self) -> list[dict]:
+        """Coins vus en direct + coins de l'historique. Un coin présent des deux côtés garde sa ligne du direct
+        (sinon il compterait deux fois)."""
+        rows = self._read(self.outcomes_path)
+        live = {r.get("mint") for r in rows if (r.get("snapshots") or {}).get(str(DECISION_AGE))}
+        seen = set()
+        for r in self._read(self.history_path):
+            m = r.get("mint")
+            if m in live or m in seen:
+                continue
+            seen.add(m)
+            rows.append(r)
+        return rows
+
+    def retrain(self, rows: list[dict] | None = None, cfg=None) -> dict:
+        cfg = cfg or (self.cfg_getter() if self.cfg_getter else None)
+        if cfg is None:
+            return self.status
+        rows = training_rows(rows if rows is not None else self._rows())
+        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True)
+        days = sorted({d[:10] for d in dates})
+        st = {"coins": len(feats), "jours": len(days), "min_coins": MIN_ROWS, "min_jours": MIN_DAYS,
+              "maj": time.strftime("%Y-%m-%d %H:%M"), "sorties": list(EXITS),
+              "coins_par_source": {s: srcs.count(s) for s in ("direct", "historique")}}
+        if len(feats) < MIN_ROWS or len(days) < MIN_DAYS:
+            st["etat"] = "en apprentissage (pas assez de données)"
+            self.status = st
+            return st
+        wf = walk_forward(feats, ys, dates, srcs)
+        ps = wf.get("par_source") or {}
+        margin, table = pick_margin({m: wf[m] for m in MARGINS},
+                                    {m: (ps.get(m) or {}).get("direct", []) for m in MARGINS})
+        table["exploration"] = _table(wf["exploration"])
+        by_src = {k: {src: _table((ps.get(k) or {}).get(src, [])) for src in ("direct", "historique")}
+                  for k in (*MARGINS, "exploration")}
+        models = fit_all(feats, ys)
+        explore = None if margin is not None else explore_threshold(models, feats)
+        best_rows = wf.get(margin if margin is not None else MARGINS[0]) or []
+        by_exit = defaultdict(int)
+        for _, name, _ in best_rows:
+            by_exit[name] += 1
+        st.update({
+            "etat": "actif" if margin is not None else "exploration (aucune marge rentable sur les jours passés)",
+            "marge": margin, "seuil_exploration": None if explore is None else round(explore, 1),
+            "validation": {str(k): v for k, v in table.items()},
+            "validation_par_source": {str(k): v for k, v in by_src.items()},
+            "sorties_choisies_validation": dict(by_exit),
+            "moyenne_par_sortie_pct": {n: round(sum(y[n] for y in ys) / len(ys), 1) for n in EXITS},
+            "poids": {n: {FEATURES[i][0]: round(m.w[2 * i], 2) for i in range(len(FEATURES))}
+                      for n, m in models.items()},
+        })
+        with self.lock:
+            self.models, self.margin, self.explore, self.status = models, margin, explore, st
+        try:
+            self.path.write_text(json.dumps({"models": {k: m.to_dict() for k, m in models.items()},
+                                             "margin": margin, "explore": explore, "status": st}, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        v = table[margin] if margin is not None else table["exploration"]
+        log.info("🤖 Décideur IA réentraîné : %d coins sur %d jours — %s, validation : %d trades, %s en moyenne",
+                 len(feats), len(days), f"marge {margin:g} %" if margin is not None else "exploration (rien de rentable)",
+                 v["trades"], "–" if v["pnl_moyen_pct"] is None else f"{v['pnl_moyen_pct']:+.1f} %")
+        return st
+
+    # -------- tâche de fond
+    def start(self):
+        threading.Thread(target=self._run, name="decideur", daemon=True).start()
+
+    def stop(self):
+        self._stop.set()
+
+    def _run(self):
+        last = 0.0
+        self._stop.wait(30)
+        while not self._stop.is_set():
+            if time.time() - last > RETRAIN_SEC or (not self.ready and time.time() - last > 1800):
+                last = time.time()
+                try:
+                    self.retrain()
+                except Exception as exc:
+                    log.warning("Décideur IA : entraînement impossible : %s", exc)
+            self._stop.wait(60)

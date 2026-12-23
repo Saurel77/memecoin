@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memebot — trenches</title>
+<style>
+  :root{
+    --bg:#06070b; --panel:#0c0e14; --panel2:#131722; --card:#0f121a; --line:#1a1e29; --text:#e7e9ef; --muted:#7d8496;
+    --green:#2bd67b; --red:#f2506b; --yellow:#f2c14e; --blue:#6b7cff; --blue2:#4f5fe0; --cyan:#69a7ff;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+  a{color:var(--cyan);text-decoration:none} a:hover{text-decoration:underline}
+  /* ---------- barre du haut ---------- */
+  header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px 26px;min-height:56px;padding:6px 20px;
+    background:#07080d;border-bottom:1px solid var(--line)}
+  .logo{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.06em;color:var(--green);font-size:17px;white-space:nowrap}
+  .logo i{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#2bd67b,#1a9e5c);display:grid;place-items:center;color:#04140b;font-style:normal;font-size:13px}
+  nav{display:flex;flex-wrap:wrap;gap:4px}
+  nav button{background:none;border:none;color:#cfd3dc;font-weight:600;font-size:14px;padding:8px 10px;border-radius:8px}
+  nav button:hover{background:var(--panel2)}
+  nav button.active{color:var(--blue)}
+  .hright{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+  .pill{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:6px 11px;font-weight:600;font-size:12.5px;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+  .badge{font:700 11.5px Inter,system-ui;padding:6px 11px;border-radius:9px;border:1px solid var(--line);white-space:nowrap}
+  .badge.paper{color:var(--yellow);border-color:#3a3220;background:#15120a}
+  .badge.live{color:var(--red);border-color:#4a1c27;background:#2a1218}
+  .badge.dark{color:#fff;background:#4b1585;border-color:#a35bff;box-shadow:0 0 10px #7a1fd6aa}
+  .badge.snipe{color:#ffb020;border-color:#4a3a14;background:#17130a}
+  select.hdr{width:auto;max-width:210px;padding:6px 10px;font:600 12.5px Inter,system-ui;border-radius:9px;background:var(--panel)}
+  button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:7px 14px}
+  button:hover{border-color:#2c3242}
+  button.primary{background:var(--blue2);color:#fff;border-color:var(--blue2);font-weight:700}
+  button.danger{background:#2a1218;color:var(--red);border-color:#4a1c27;font-weight:700}
+  button.danger.armed{background:var(--red);color:#fff}
+  button.hbtn{padding:8px 18px;font-weight:700;min-width:110px}
+  /* ---------- bandeau de chiffres ---------- */
+  .ticker{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;min-height:36px;padding:7px 20px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted);white-space:nowrap}
+  #counters{display:flex;flex-wrap:wrap;gap:2px 14px}
+  .ticker b{color:var(--text);font-weight:600}
+  .ticker .status{flex:1 1 240px;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:right}
+  .pos{color:var(--green)!important} .neg{color:var(--red)!important} .muted{color:var(--muted)}
+  .alert{padding:10px 20px 0}
+  .alert div{border:1px solid #6b2a2a;background:#1f1010;color:#ffc9c9;border-radius:12px;padding:12px 16px;font-size:13px}
+  main{padding:16px 20px 60px}
+  /* ---------- tableau de bord ---------- */
+  h1{font-size:22px;font-weight:600;margin:2px 0 14px;display:flex;align-items:center;gap:14px}
+  .seg{display:flex;gap:4px;border:1px solid #3b3f8f;border-radius:20px;padding:3px 5px;font-size:12px}
+  .seg button{border:none;background:none;padding:2px 11px;border-radius:14px;color:var(--muted);font-weight:600}
+  .seg button.on{background:#1f2452;color:var(--blue)}
+  .toprow{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+  @media(max-width:1500px){.toprow{grid-template-columns:minmax(0,1.25fr) repeat(4,minmax(0,1fr))}}
+  @media(max-width:1250px){.toprow{grid-template-columns:repeat(2,minmax(0,1fr))}.toprow .posbox{grid-column:1/-1}}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+  .lbl{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+  .big{font-size:22px;font-weight:700;white-space:nowrap}
+  .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .posbox{display:flex;gap:14px;align-items:center}
+  .posbox.on{border-color:#21402f;background:linear-gradient(90deg,#0c1712,var(--panel) 60%)}
+  .posbox .empty{padding:14px 0;text-align:left}
+  .av{width:58px;height:58px;border-radius:10px;flex:none;display:grid;place-items:center;font-weight:800;font-size:17px;color:#fff;position:relative;border:2px solid #2a2f3d;overflow:visible}
+  .av img{width:100%;height:100%;object-fit:cover;border-radius:8px;display:block}
+  .av b{position:absolute;right:-5px;bottom:-5px;width:15px;height:15px;border-radius:50%;background:var(--green);border:3px solid var(--card)}
+  .av b.off{background:var(--muted)} .av b.wait{background:var(--blue)} .av b.bad{background:var(--red)}
+  .pbar{height:6px;border-radius:4px;background:#1b1f2b;position:relative;margin-top:8px}
+  .pbar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:linear-gradient(90deg,#f2506b,#f2c14e 45%,#2bd67b)}
+  .pbar u{position:absolute;top:-4px;width:2px;height:14px;background:#fff}
+  .pbar s{position:absolute;top:-2px;width:1px;height:10px;background:#5b6274}
+  .plab{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap}
+  .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  @media(max-width:1100px){.cols{grid-template-columns:1fr}}
+  .col{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+  .colh{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);min-height:52px}
+  .colh h2{font-size:16px;font-weight:600;margin:0;white-space:nowrap}
+  .colh .n{color:var(--muted);font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:1px 7px;white-space:nowrap}
+  .colh input{margin-left:auto;background:#0a0c11;border:1px solid var(--line);border-radius:16px;padding:5px 12px;color:var(--text);flex:0 1 170px;width:170px;min-width:70px;font:12.5px Inter,system-ui}
+  .colh label{display:flex;gap:5px;align-items:center;color:var(--muted);font-size:11.5px;white-space:nowrap;cursor:pointer}
+  .gear{margin-left:auto;flex:none;width:30px;height:30px;padding:0;border-radius:8px;background:none;border:1px solid var(--line);
+    color:var(--muted);font-size:17px;line-height:1;display:grid;place-items:center}
+  .gear:hover{color:var(--text);border-color:#2c3242;background:var(--panel2)}
+  .colh input + .gear{margin-left:8px}
+  .qsgrp{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.07em;margin:16px 0 4px}
+  .qsrow{display:flex;align-items:center;gap:14px;padding:8px 0;border-bottom:1px solid #191c25}
+  .qsrow label.l{flex:1;min-width:0;font-size:13px} .qsrow label.l small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+  .qsrow .inp,.qsrow select{width:170px;flex:none} .qsrow .inp{display:flex;align-items:center;gap:6px} .qsrow .inp input{width:110px}
+  .qsrow .unit{color:var(--muted);font-size:12px;white-space:nowrap}
+  .qsfoot{display:flex;gap:10px;align-items:center;margin-top:14px}
+  .colb{overflow:auto;max-height:calc(100vh - 330px);min-height:220px}
+  .tc{display:flex;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+  .tc:hover{background:#121621}
+  .avw,.tcb{display:contents}
+  .tc .mid{flex:1;min-width:0}
+  .l1{display:flex;align-items:baseline;gap:7px;white-space:nowrap;min-width:0}
+  .sym{font-weight:700;font-size:14.5px;color:var(--text)!important}
+  a.sym{border-bottom:none} a.sym:hover{color:var(--blue)!important;text-decoration:none}
+  .full{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+  .l2{display:flex;gap:10px;align-items:center;margin-top:3px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden}
+  .age{color:var(--green);font-weight:700;font-size:13px}
+  .xk{color:#fff;font-weight:700} .xk.wait{color:var(--yellow)}
+  .tw{color:var(--cyan);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .why{color:var(--muted);font-size:12px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .chips{display:flex;gap:6px;margin-top:7px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  .chip{border:1px solid var(--line);border-radius:12px;padding:1px 8px;font-size:11.5px;white-space:nowrap;color:var(--green)}
+  .chip.r{color:var(--red)} .chip.y{color:var(--yellow)} .chip.m{color:var(--muted)} .chip.c{color:var(--cyan)}
+  .rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:122px;flex:none}
+  .vm{font-size:12px;color:var(--muted);white-space:nowrap} .vm b{color:var(--text);font-weight:600} .vm .c{color:var(--cyan);font-weight:700}
+  .act{margin-top:auto;border-radius:16px;padding:6px 0;width:122px;text-align:center;font-weight:700;font-size:12px;position:relative;overflow:hidden;white-space:nowrap}
+  .act.wait{background:#151935;color:var(--blue);border:1px solid #2b3270}
+  .act.wait i{position:absolute;left:0;top:0;bottom:0;background:rgba(107,124,255,.2)}
+  .act.wait span{position:relative}
+  .act.buy{background:#0f2a1c;color:var(--green);border:1px solid #1e5a3a}
+  .act.rej{background:#2a1218;color:var(--red);border:1px solid #4a1c27}
+  .act.scr{background:#16181f;color:var(--muted);border:1px solid var(--line)}
+  .act.nb{background:#1d1a10;color:var(--yellow);border:1px solid #3a3220}
+  .peak{font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .tc details{margin-top:4px} .tc details summary{font-size:11.5px}
+  .colf{display:flex;gap:14px;flex-wrap:wrap;padding:9px 14px;color:var(--muted);font-size:11.5px;border-top:1px solid var(--line);margin-top:auto}
+  .colf b{color:var(--text)}
+  .empty{color:var(--muted);text-align:center;padding:26px 10px}
+  .clk{cursor:pointer;border-radius:8px;padding:3px 6px;margin:-3px -6px}
+  .clk:hover{background:var(--panel2)}
+  .box.clk{margin:0;padding:14px 16px} .box.clk:hover{border-color:#2c3242;background:var(--panel)}
+  .curtag{font:700 10.5px Inter,system-ui;border:1px solid #2b3270;background:#151935;color:var(--blue);border-radius:6px;padding:1px 6px;margin-left:6px}
+  /* ---------- gagnants ratés ---------- */
+  .per{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 0 -4px}
+  .per button{border:none;background:none;white-space:nowrap;padding:1px 4px;border-radius:5px;font:600 11px Inter,system-ui;color:var(--muted)}
+  .per button:hover{color:var(--text)}
+  .per button.on{color:var(--text);background:var(--panel2)}
+  .mlist{margin-top:6px}
+  .mrow{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:9px 2px;border-bottom:1px solid #191c25}
+  .mrow:last-child{border-bottom:none}
+  .mrow .t{color:var(--muted);font:12px var(--mono)}
+  .mrow .r{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mrow .x{font:700 15px Inter,system-ui;color:var(--yellow);text-align:right;white-space:nowrap}
+  .mrow .x small{display:block;font:500 11px Inter,system-ui;color:var(--muted)}
+  /* ---------- calendrier P&L ---------- */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:70px 16px;overflow:auto}
+  .mpanel{background:#111216;border:1px solid var(--line);border-radius:14px;width:820px;max-width:100%;padding:16px 18px 18px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .mhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+  .mhead h2{margin:0;font-size:15px;font-weight:700}
+  .mhead .nav{margin-left:auto;display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+  .mhead .nav button,.mhead .x{background:none;border:none;color:var(--text);font-size:17px;padding:2px 8px}
+  .mhead .nav span{min-width:120px;text-align:center}
+  .segc{display:flex;gap:2px;border:1px solid #2c3242;border-radius:16px;padding:2px}
+  .segc button{border:none;background:none;border-radius:13px;padding:2px 11px;font-weight:700;font-size:12px;color:var(--muted)}
+  .segc button.on{background:#1f2452;color:var(--blue)}
+  .mtotal{text-align:center;color:var(--muted);margin:14px 0 8px}
+  .mbar{height:4px;border-radius:3px;background:#ff2e7e;overflow:hidden}
+  .mbar i{display:block;height:100%;background:#4ade80}
+  .mbarl{display:flex;justify-content:space-between;font-size:12px;margin:5px 0 12px}
+  .cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+  .cgrid .dh{text-align:center;font-weight:700;padding:6px 0 8px}
+  .cday{background:#1a1b1f;border-radius:4px;height:80px;position:relative;display:grid;place-items:center;font-weight:700;font-size:13.5px;cursor:default;border:1px solid transparent}
+  .cday .d{position:absolute;left:6px;top:4px;font-size:11px;color:var(--muted);font-weight:500}
+  .cday.p{background:#1c2622;color:#4ade80} .cday.p .d{color:#4ade80}
+  .cday.best{background:#3a3920;color:#f2d14e} .cday.best .d{color:#f2d14e}
+  .cday.n{background:#241c26;color:#ff2e7e} .cday.n .d{color:#ff2e7e}
+  .cday.has{cursor:pointer} .cday.has:hover{border-color:#3a3f52}
+  .cday.today{border-color:var(--blue)} .cday.sel{border-color:#fff}
+  .cday small{display:block;font-size:10.5px;font-weight:500;opacity:.75;text-align:center}
+  .cday.empty{background:none}
+  @media(max-width:640px){.cday{height:62px;font-size:10.5px} .cday small{font-size:9px}}
+  .cdet{margin-top:12px}
+  footer{position:fixed;bottom:0;left:0;right:0;display:flex;gap:20px;align-items:center;height:30px;padding:0 20px;border-top:1px solid var(--line);
+    background:#07080d;color:var(--muted);font-size:12px;z-index:4}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block;margin-right:6px}
+  .dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
+  /* ---------- éléments communs (analyse, trades, réglages, journal) ---------- */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card h3{margin:0 0 10px;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+  .grid{display:grid;gap:14px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{color:var(--muted);font-weight:500;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:8px 8px;border-bottom:1px solid #151924;vertical-align:top}
+  td.n,th.n{text-align:right;font-family:var(--mono)}
+  .scroll{max-height:70vh;overflow:auto}
+  .tag{font:600 11px var(--mono);padding:2px 8px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
+  .tag.buy{color:var(--green);border-color:#1e5a3a;background:#0f2a1c} .tag.rej{color:var(--red);border-color:#4a1c27;background:#2a1218}
+  .tag.wait{color:var(--blue);border-color:#2b3270;background:#151935} .tag.scr{color:var(--muted)}
+  .reason{color:var(--muted);font-size:12px}
+  a.tok{color:inherit;font-weight:700} a.tok:hover{color:var(--blue);text-decoration:none}
+  .num{font:700 22px Inter,system-ui}
+  .profiles{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .profiles button{position:relative}
+  .profiles button.editing{border-color:var(--blue);color:var(--blue)}
+  .profiles button .star{color:var(--green);margin-left:4px}
+  .profiles button .dk{color:#b77dff;margin-left:4px}
+  .proftools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .proftools input{width:220px}
+  .section.darksec{border-color:#5a2a8a;background:linear-gradient(180deg,#1a1226,var(--panel) 120px)}
+  .scope{font:600 10px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:middle;text-transform:uppercase}
+  details summary{cursor:pointer;color:var(--muted);font-size:12px}
+  .hidden{display:none!important}
+  .warn{border-color:#3a3220;background:#15120a;color:#e9d9a8;font-size:13px}
+  .switch{position:relative;width:42px;height:24px;flex:none;display:inline-block}
+  .switch input{opacity:0;width:0;height:0}
+  .switch span{position:absolute;inset:0;background:var(--panel2);border:1px solid var(--line);border-radius:999px;transition:.15s}
+  .switch span:before{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;background:var(--muted);border-radius:50%;transition:.15s}
+  .switch input:checked+span{background:#151935;border-color:var(--blue)}
+  .switch input:checked+span:before{transform:translateX(18px);background:var(--blue)}
+  input[type=number],input[type=text],input[type=search],select,textarea{width:100%;background:#0a0c11;color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:7px 9px;font:13px var(--mono)}
+  textarea{min-height:64px;resize:vertical}
+  .log{font:12px/1.6 var(--mono);white-space:pre-wrap;color:#c9ced6;max-height:75vh;overflow:auto}
+  .msg{font-size:13px} .msg.err{color:var(--red);white-space:pre-line} .msg.ok{color:var(--green)}
+  /* réglages */
+  .settings{max-width:1180px}
+  .setgrid{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;align-items:start}
+  @media(max-width:900px){.setgrid{grid-template-columns:1fr}.toc{position:static!important}}
+  .toc{position:sticky;top:76px;max-height:calc(100vh - 100px);overflow:auto;padding:12px}
+  .toc h3{margin:0 0 8px}
+  .toc a{display:block;color:var(--muted);padding:6px 8px;border-radius:7px;font-size:13px;border-left:2px solid transparent}
+  .toc a:hover{color:var(--text);background:var(--panel2);text-decoration:none}
+  .toc a.cur{color:var(--text);border-left-color:var(--green);background:var(--panel2)}
+  .toc a.dk{color:#b77dff}
+  .toc .grp{font:600 10px var(--mono);color:#5d6470;text-transform:uppercase;letter-spacing:.08em;margin:10px 8px 4px}
+  .section{scroll-margin-top:80px}
+  .section{margin-bottom:16px}
+  .section h2{font-size:16px;margin:0 0 2px} .section p.d{margin:0 0 12px;color:var(--muted);font-size:13px}
+  .field{display:grid;grid-template-columns:1fr 220px;gap:14px;align-items:center;padding:10px 0;border-top:1px solid #1d2128}
+  .field label{font-weight:500} .field small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:2px}
+  .field.adv{display:none} .show-adv .field.adv{display:grid}
+  .simple .field:not(.ess){display:none!important}
+  .simple .section.noess, .simple .toc a.noess{display:none}
+  .viewsw{display:flex;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;width:max-content}
+  .viewsw button{border:none;background:none;padding:6px 12px;border-radius:7px;color:var(--muted)}
+  .viewsw button.on{background:var(--bg);color:var(--text);font-weight:600}
+  .inp{display:flex;align-items:center;gap:6px}
+  .unit{color:var(--muted);font-size:12px;min-width:34px}
+  .savebar{position:sticky;bottom:30px;background:rgba(6,7,11,.96);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><i>⚡</i>MEMEBOT</div>
+  <nav>
+    <button data-tab="dash" class="active">Trenches</button>
+    <button data-tab="analysis">Analyse</button>
+    <button data-tab="trades">Trades</button>
+    <button data-tab="settings">Réglages</button>
+    <button data-tab="log">Journal</button>
+  </nav>
+  <div class="hright">
+    <select id="profileSel" class="hdr" title="Profil actif"></select>
+    <span id="snipeBadge" class="badge snipe hidden" title="Décision en quelques secondes après la création">⚡ SNIPE</span>
+    <span id="darkBadge" class="badge dark hidden" title="Le bot prend énormément de risques">☠ DARK</span>
+    <span id="mode" class="badge paper">● SIMULATION</span>
+    <span class="pill muted" id="version"></span>
+    <button id="toggle" class="hbtn primary">Démarrer</button>
+  </div>
+</header>
+<div class="ticker">
+  <span class="clk" data-cap title="Changer le capital">Capital <b id="tEquity">–</b></span>
+  <span class="clk" data-cal title="Voir le calendrier des trades">Aujourd'hui <b id="tDay">–</b> 📅</span>
+  <span>P&amp;L réalisé <b id="tReal">–</b></span>
+  <span>Trades <b id="tClosed">–</b> · <b id="tWin">–</b> gagnants</span>
+  <span class="clk" id="tHelius" title="Crédits Helius utilisés sur le cycle · projection en fin de cycle (onglet Analyse)">Helius <b id="tHel">–</b></span>
+  <span id="counters"></span>
+  <span class="status" id="status">Chargement…</span>
+  <span class="clk" id="curBtn" title="Cliquer pour afficher les montants en SOL ou en dollars">SOL <b id="tSol">–</b><span class="curtag" id="curTag">SOL</span></span>
+</div>
+<div class="alert hidden" id="alert"><div id="alertText"></div></div>
+<div class="alert hidden" id="blockAlert"><div style="border-color:#4a3a14;background:#17130a;color:#f2d59a" id="blockText"></div></div>
+<div class="alert hidden" id="shadowAlert"><div style="border-color:#2a5a3a;background:#0f1f15;color:#c9f2d5" id="shadowText"></div></div>
+<div class="alert hidden" id="lateAlert"><div style="border-color:#2a5a3a;background:#0f1f15;color:#c9f2d5" id="lateText"></div></div>
+<div class="alert hidden" id="verAlert"><div style="border-color:#2b3270;background:#121633;color:#cdd4ff" id="verText"></div></div>
+
+<main>
+  <!-- ===================== TRENCHES ===================== -->
+  <section id="tab-dash">
+    <h1>Trenches <span class="seg" id="srcSeg"><button data-src="" class="on">Tout</button><button data-src="courbe">Courbe</button><button data-src="migré">Migrés</button></span></h1>
+    <div class="toprow">
+      <div class="box posbox" id="positions"></div>
+      <div class="box clk" data-cap title="Changer le capital"><div class="lbl">Capital ✎</div><div class="big" id="equity">–</div><div class="sub" id="cash"></div></div>
+      <div class="box clk" data-cal title="Voir le calendrier des trades"><div class="lbl">Aujourd'hui 📅</div><div class="big" id="day">–</div><div class="sub" id="daysol"></div></div>
+      <div class="box">
+        <div class="lbl">Réussite</div>
+        <div class="big" id="closed">–</div>
+        <div class="per" id="winPer"><button data-p="600">10 min</button><button data-p="3600">1 h</button><button data-p="86400">1 j</button><button data-p="604800">7 j</button><button data-p="2592000">30 j</button><button data-p="0">tout</button></div>
+        <div class="sub" id="winrate"></div></div>
+      <div class="box">
+        <div class="lbl">Gagnants ratés</div>
+        <div class="big clk" id="missed" style="display:inline-block;margin:0;padding:0 4px" title="Voir la liste">–</div>
+        <div class="per" id="missPer"><button data-p="600">10 min</button><button data-p="3600">1 h</button><button data-p="86400">1 j</button><button data-p="604800">7 j</button><button data-p="2592000">30 j</button><button data-p="0">tout</button></div>
+        <div class="sub" id="missedSub"></div></div>
+    </div>
+
+    <div class="cols">
+      <div class="col">
+        <div class="colh"><h2>Nouveaux</h2><span class="n" id="newCount">tweet · bundlers</span><button class="gear" data-qs="new" title="Régler cette colonne">⚙</button></div>
+        <div class="colb" id="colNew"></div>
+      </div>
+      <div class="col">
+        <div class="colh"><h2>En observation</h2><span class="n" id="wcount">0</span><button class="gear" data-qs="obs" title="Régler cette colonne">⚙</button></div>
+        <div class="colb" id="watching"></div>
+        <div class="colf" id="pipeline"></div>
+      </div>
+      <div class="col">
+        <div class="colh"><h2>Décisions</h2>
+          <label title="Afficher aussi les coins écartés d'office par les pré-filtres"><span class="switch" style="transform:scale(.7)"><input type="checkbox" id="showScreened"><span></span></span>écartés</label>
+          <input type="search" id="decSearch" placeholder="Rechercher"><button class="gear" data-qs="dec" title="Régler cette colonne">⚙</button></div>
+        <div class="colb" id="decisions"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TRADES ===================== -->
+  <section id="tab-trades" class="hidden">
+    <div class="card">
+      <h3>Historique des trades</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Date</th><th>Action</th><th>Token</th><th>Raison</th><th class="n" title="Market cap au moment de l'achat → au moment de la vente">Market cap</th><th class="n">Montant</th><th class="n">Multiple</th><th class="n">P&amp;L</th></tr></thead>
+        <tbody id="trades"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ===================== RÉGLAGES ===================== -->
+  <section id="tab-settings" class="hidden">
+    <div class="settings" id="settingsRoot">
+      <div class="card" style="margin-bottom:14px">
+        <h3>Profils</h3>
+        <div class="profiles" id="profiles"></div>
+        <div class="proftools">
+          <input type="text" id="profName" maxlength="30" placeholder="Nom du profil">
+          <button id="renameBtn">Renommer</button>
+          <button class="primary" id="activateBtn">Utiliser ce profil</button>
+          <span style="flex:1"></span>
+          <select id="copyFrom" style="width:auto"></select>
+          <button id="copyBtn" title="Remplace les réglages du profil affiché par ceux d'un autre profil">Copier les réglages</button>
+        </div>
+        <div class="sub" id="profHint" style="margin-top:8px"></div>
+      </div>
+      <div class="card warn" style="margin-bottom:14px">Les changements s'appliquent dès que tu cliques sur « Enregistrer » (si le profil affiché est le profil actif).
+        Seuls le mode (simulation/réel) et le port demandent de relancer le bot. Les sections marquées « commun » sont partagées par tous les profils.</div>
+      <div style="display:flex;gap:16px;align-items:center;margin-bottom:14px;flex-wrap:wrap">
+        <div class="viewsw" id="viewsw">
+          <button data-view="simple" class="on">Essentiels</button>
+          <button data-view="all">Tous les réglages</button>
+          <button data-view="adv">Tout + avancés</button>
+        </div>
+        <span class="muted" id="viewHint" style="font-size:13px">Seuls les réglages les plus importants sont affichés.</span>
+        <input type="checkbox" id="showAdv" class="hidden">
+      </div>
+      <div class="setgrid">
+        <aside class="card toc" id="toc"></aside>
+        <div id="form"></div>
+      </div>
+      <div class="savebar">
+        <button class="primary" id="save">Enregistrer</button>
+        <button id="revert">Annuler les modifications</button>
+        <span style="flex:1"></span>
+        <button class="danger" id="reset" title="Efface l'historique et remet le capital fictif à sa valeur de départ">Réinitialiser la simulation</button>
+      </div>
+      <div class="msg" id="msg"></div>
+    </div>
+  </section>
+
+  <!-- ===================== ANALYSE ===================== -->
+  <section id="tab-analysis" class="hidden">
+    <div class="card" style="margin-bottom:14px">
+      <h3>🧠 Score appris — mode fantôme</h3>
+      <div class="reason">Le bot apprend de ses propres résultats : pour chaque coin, il estime la probabilité d'atteindre l'objectif
+        avant le stop, et repère les portefeuilles qui achètent tôt les coins gagnants. <b>Pour l'instant il n'achète rien avec ce score</b> :
+        on vérifie d'abord, ci-dessous, que les coins bien notés gagnent vraiment plus souvent que les autres.</div>
+      <div id="anLearn" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>🤖 Décideur IA — simulation</h3>
+      <div class="reason">À 20 s, l'IA estime pour chaque coin de la bonding curve le résultat <b>net de frais</b> de trois façons de sortir
+        (rapide, standard, coureur) et n'achète que si la meilleure est assez bonne. Les contrôles de sécurité et les garde-fous restent fixes ;
+        les règles du profil sont notées en fantôme pour comparer. Jamais en mode réel.</div>
+      <div id="anDecider" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px" id="creditsCard">
+      <h3>🔑 Crédits Helius</h3>
+      <div class="reason">Offre gratuite : 1 000 000 crédits par cycle d'un mois. Le bot compte ce qu'il envoie lui-même
+        (1 crédit par appel RPC, 10 par appel DAS, 2 par 0,1 Mo reçu en WebSocket) et part de la dernière valeur lue sur
+        le tableau de bord Helius (« calage »). Recale de temps en temps : ce qui passe par Helius hors du bot n'est vu qu'ainsi.</div>
+      <div id="anCredits" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3 style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">Analyse des décisions
+        <select id="anProfile" class="hdr"><option value="">tous les profils</option></select>
+        <select id="anDays" class="hdr"><option value="">depuis le début</option><option value="1">24 h</option><option value="7">7 jours</option></select>
+        <button id="anRefresh">Actualiser</button></h3>
+      <div class="reason" style="margin-top:6px">Pour chaque coin acheté, rejeté ou écarté, le bot regarde ensuite jusqu'où il est monté
+        (<b>le pic</b>, c'est-à-dire le meilleur moment pour vendre) et s'il serait passé par le stop avant. Un coin est
+        <b class="pos">gagnant</b> s'il a atteint l'objectif (x1,5) <b>avant</b> le stop. Le résultat arrive à la fin du suivi.</div>
+      <div id="anSummary" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><h3>Propositions de réglages</h3><div id="anProps"></div></div>
+    <div class="card" style="margin-bottom:14px"><h3>Effet de chaque filtre</h3><div id="anFilters"></div></div>
+    <div class="card" style="margin-bottom:14px"><h3>Gagnants ratés</h3><div id="anMissed"></div></div>
+    <div class="card"><h3>Ce que sont devenus les achats</h3><div id="anBought"></div></div>
+  </section>
+
+  <!-- ===================== JOURNAL ===================== -->
+  <section id="tab-log" class="hidden">
+    <div class="card"><h3>Journal d'activité</h3><div class="log" id="log"></div></div>
+  </section>
+</main>
+<div class="modal hidden" id="qsModal">
+  <div class="mpanel" style="width:560px">
+    <div class="mhead"><h2 id="qsTitle"></h2><span class="muted" id="qsProf"></span><button class="x" id="qsClose" style="margin-left:auto" title="Fermer">✕</button></div>
+    <div id="qsBody"></div>
+    <div class="qsfoot"><button class="primary" id="qsSave">Enregistrer</button><button id="qsCancel">Annuler</button>
+      <span class="msg" id="qsMsg"></span><a href="#" id="qsAll" style="margin-left:auto;font-size:12px">tous les réglages →</a></div>
+  </div>
+</div>
+<div class="modal hidden" id="missModal">
+  <div class="mpanel" style="width:620px">
+    <div class="mhead"><h2>Gagnants ratés</h2><span class="muted" id="missTitle"></span><button class="x" id="missClose" style="margin-left:auto" title="Fermer">✕</button></div>
+    <div class="reason" style="margin-top:6px">Coins rejetés ou écartés qui ont ensuite atteint l'objectif avant le stop. Le pic est le meilleur prix atteint après la décision.</div>
+    <div class="mlist" id="missList"></div>
+  </div>
+</div>
+<div class="modal hidden" id="capModal">
+  <div class="mpanel" style="width:440px">
+    <div class="mhead"><h2>Changer le capital</h2><button class="x" id="capClose" style="margin-left:auto" title="Fermer">✕</button></div>
+    <div id="capBody"></div>
+  </div>
+</div>
+<div class="modal hidden" id="calModal">
+  <div class="mpanel">
+    <div class="mhead"><h2>Calendrier P&amp;L</h2><span class="tag" id="calMode"></span>
+      <div class="segc" id="calCur"><button data-cur="SOL">SOL</button><button data-cur="USD">$</button></div>
+      <div class="nav"><button id="calPrev" title="Mois précédent">‹</button><span id="calTitle"></span><button id="calNext" title="Mois suivant">›</button></div>
+      <button class="x" id="calClose" title="Fermer">✕</button></div>
+    <div class="mtotal">P&amp;L réalisé du mois : <b id="calTotal"></b></div>
+    <div class="mbar"><i id="calBar"></i></div>
+    <div class="mbarl"><span style="color:#4ade80" id="calWin"></span><span style="color:#ff2e7e" id="calLoss"></span></div>
+    <div class="cgrid" id="calGrid"></div>
+    <div class="cdet" id="calDet"></div>
+    <div class="reason" style="margin-top:10px">Ventes uniquement (P&amp;L réalisé). En dollars, conversion au cours actuel du SOL.</div>
+  </div>
+</div>
+<footer><span><span id="dot" class="dot"></span><span id="conn">flux…</span></span><span id="tpm"></span>
+  <span id="perf" title="Mémoire utilisée par le bot et durée moyenne d'un tour du moteur"></span>
+  <span style="margin-left:auto">Clic sur un nom → page du token sur Terminal</span></footer>
+<script>
+const $ = s => document.querySelector(s);
+const fr = (n, d=4) => n==null ? "–" : Number(n).toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const sign = (n, d=4) => n==null ? "–" : (n>0?"+":"") + fr(n,d);
+const cls = n => n>0 ? "pos" : n<0 ? "neg" : "";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const short = m => m ? m.slice(0,4)+"…"+m.slice(-4) : "";
+const num = v => Number(String(v ?? "").replace(",", "."));
+const tok = (mint, label) => `<a class="tok" href="${esc((state && state.terminal_url || "{mint}").replace("{mint}", mint))}" target="_blank" rel="noopener" title="Ouvrir dans ton terminal">${esc(label || "?")}</a>`;
+const fmtUsd = v => v == null ? "–" : v >= 1e6 ? fr(v/1e6, 2) + " M$" : v >= 1e3 ? fr(v/1e3, 1) + " k$" : fr(v, 0) + " $";
+const fmtDur = s => s<60 ? `${Math.round(s)} s` : s<3600 ? `${Math.floor(s/60)} min ${Math.round(s%60)} s` : `${(s/3600).toFixed(1)} h`;
+async function api(path, body){
+  const r = await fetch(path, body===undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  return [r.status, await r.json()];
+}
+
+/* ---------- onglets ---------- */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x===b));
+  ["dash","analysis","trades","settings","log"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
+  if (b.dataset.tab === "analysis") loadAnalysis();
+  if (b.dataset.tab==="settings") loadSettings();
+});
+
+/* ---------- état ---------- */
+let state = null, armedSell = null, searchResults = null, searchTimer = null;
+const xf = v => v == null ? "–" : "x" + fr(v, v >= 10 ? 0 : 2);
+const vtag = v => v === "gagnant" ? `<span class="tag buy">gagnant</span>` : v === "perdant" ? `<span class="tag rej">perdant</span>`
+  : `<span class="tag wait">${esc(v)}</span>`;
+async function loadLearn(){
+  const r = await fetchJson("/api/learn");
+  if (!r) { $("#anLearn").innerHTML = `<div class="empty">Relance le bot pour activer le score appris.</div>`; return; }
+  const pct = v => v == null ? "–" : fr(v, 0) + " %";
+  let html;
+  if (r.etat !== "actif (mode fantôme)") {
+    const n = r.coins || 0, w = r.gagnants || 0;
+    html = `<div><b>En apprentissage</b> — ${n} / ${r.min_coins || 150} coins suivis, dont ${w} / ${r.min_gagnants || 15} gagnants.
+      <div class="pbar" style="max-width:420px"><i style="width:${Math.min(100, n / (r.min_coins || 150) * 100)}%;background:var(--blue)"></i></div>
+      <div class="reason" style="margin-top:6px">Le premier entraînement se fait automatiquement dès qu'il y a assez de coins (le bot réessaie toutes les 30 min).
+      Portefeuilles gagnants repérés : <b>${r.portefeuilles_gagnants || 0}</b>.</div></div>`;
+  } else {
+    const poids = Object.entries(r.poids || {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 6)
+      .map(([k, v]) => `<span class="chip ${v > 0 ? "" : "r"}" title="${v > 0 ? "augmente" : "diminue"} les chances">${v > 0 ? "↑" : "↓"} ${esc(k)}</span>`).join(" ");
+    html = `<div style="display:flex;gap:28px;flex-wrap:wrap">
+        <div><div class="lbl">Entraîné sur</div><div class="big">${r.coins}</div><div class="sub">coins · ${r.gagnants} gagnants · ${esc(r.entraine || "")}</div></div>
+        <div><div class="lbl">Fiabilité (AUC)</div><div class="big">${r.auc_test == null ? "–" : fr(r.auc_test, 2)}</div><div class="sub">0,5 = hasard · 1 = parfait${r.auc_test_sans_morts == null ? "" : ` · sans les coins morts : ${fr(r.auc_test_sans_morts, 2)} · market cap seule : ${r.auc_mcap_seule == null ? "–" : fr(r.auc_mcap_seule, 2)}`}</div></div>
+        <div><div class="lbl">Gagnants en moyenne</div><div class="big">${pct(r.taux_base)}</div><div class="sub">tous les coins suivis</div></div>
+        <div><div class="lbl">Parmi les 20 % mieux notés</div><div class="big ${r.taux_top20 > r.taux_base ? "pos" : ""}">${pct(r.taux_top20)}</div><div class="sub">sur des coins jamais vus à l'entraînement</div></div>
+      </div>
+      <div style="margin-top:10px" class="reason">Ce qui compte le plus pour lui : ${poids || "–"}</div>`;
+  }
+  const tr = (r.tranches || []).filter(t => t.coins);
+  html += `<div class="qsgrp">Mode fantôme : le score donné au moment de la décision, comparé à ce que le coin est devenu</div>`
+    + (tr.length ? `<table><tr><th>score donné</th><th class="n">coins</th><th class="n">gagnants</th></tr>`
+        + tr.map(t => `<tr><td>${esc(t.tranche)}</td><td class="n">${t.coins}</td><td class="n">${pct(t.taux)}</td></tr>`).join("")
+        + (r.regles && r.regles.achats ? `<tr><td class="muted">achats des règles actuelles</td><td class="n">${r.regles.achats}</td><td class="n">${pct(r.regles.taux)}</td></tr>` : "")
+        + `</table><div class="reason" style="margin-top:6px">Si le score est bon, le taux de gagnants doit monter nettement avec la tranche. On ne le laissera décider qu'à cette condition.</div>`
+      : `<div class="empty">Aucun coin noté et suivi jusqu'au bout pour l'instant.</div>`);
+  if ((r.top_portefeuilles || []).length)
+    html += `<div class="qsgrp">Portefeuilles gagnants repérés (${r.portefeuilles_gagnants})</div><table><tr><th>portefeuille</th><th class="n">coins</th><th class="n">gagnants</th></tr>`
+      + r.top_portefeuilles.map(w => `<tr><td><a href="https://solscan.io/account/${esc(w.wallet)}" target="_blank" rel="noopener" style="font:12px var(--mono)">${esc(w.wallet.slice(0,6))}…${esc(w.wallet.slice(-4))}</a></td><td class="n">${w.n}</td><td class="n">${w.gagnants} (${w.taux} %)</td></tr>`).join("") + `</table>`;
+  $("#anLearn").innerHTML = html;
+}
+async function loadDecider(){
+  const r = await fetchJson("/api/decider");
+  const box = $("#anDecider");
+  if (!r || r.etat === "indisponible") { box.innerHTML = `<div class="empty">Relance le bot pour activer le décideur IA.</div>`; return; }
+  const p = v => v == null ? "–" : (v > 0 ? "+" : "") + fr(v, 1) + " %";
+  const on = r.active ? `<span class="tag buy">décide (profil actif)</span>` : `<span class="tag wait">${esc(r.pourquoi_inactif || "inactif")}</span>`;
+  if (!r.validation) {
+    const n = r.coins || 0, need = r.min_coins || 300;
+    box.innerHTML = `<div>${on} <b>${esc(r.etat || "en attente")}</b> — ${n} / ${need} coins utilisables, ${r.jours || 0} / ${r.min_jours || 2} jours.
+      <div class="pbar" style="max-width:420px"><i style="width:${Math.min(100, n / need * 100)}%;background:var(--blue)"></i></div></div>`;
+    return;
+  }
+  const v = r.validation || {}, vs = r.validation_par_source || {}, cs = r.coins_par_source || {};
+  const cell = t => !t || !t.trades ? `<td class="n">–</td>` : `<td class="n ${t.pnl_moyen_pct > 0 ? "pos" : "neg"}">${p(t.pnl_moyen_pct)} <span class="muted">(${t.trades})</span></td>`;
+  const rows = Object.entries(v).map(([k, t]) => `<tr><td>${k === "exploration" ? "exploration (10 % les mieux classés)" : "espérance &gt; " + esc(k) + " %"}</td>
+    <td class="n">${t.trades}</td><td class="n ${t.pnl_moyen_pct > 0 ? "pos" : "neg"}">${p(t.pnl_moyen_pct)}</td><td class="n">${t.gagnants_pct == null ? "–" : fr(t.gagnants_pct, 0) + " %"}</td>
+    ${cell((vs[k] || {}).direct)}${cell((vs[k] || {}).historique)}</tr>`).join("");
+  const moy = Object.entries(r.moyenne_par_sortie_pct || {}).map(([k, x]) => `${esc(k)} ${p(x)}`).join(" · ");
+  const a = r.achats_ia || {};
+  box.innerHTML = `<div>${on} <b>${esc(r.etat)}</b> — ${r.coins} coins sur ${r.jours} jours${cs.historique ? ` (${nfr(cs.direct)} vus en direct, ${nfr(cs.historique)} de l'historique)` : ""} · entraîné ${esc(r.maj || "")}
+      ${r.marge != null ? ` · marge retenue ${p(r.marge)}` : ` · seuil d'exploration ${p(r.seuil_exploration)}`}</div>
+    <div class="qsgrp">Validation glissante (chaque jour jugé par un modèle entraîné sur les jours d'avant, résultat net)</div>
+    <table><tr><th>règle d'achat</th><th class="n">trades</th><th class="n">net moyen</th><th class="n">gagnants</th><th class="n">coins du direct</th><th class="n">coins de l'historique</th></tr>${rows}</table>
+    <div class="reason" style="margin-top:6px">Pour comparer — net moyen si on achetait tous les coins : ${moy || "–"}.</div>
+    <div class="qsgrp">Achats de l'IA en simulation (journal)</div>
+    <div>${a.trades ? `${a.trades} trades fermés · net ${p(a.pnl_moyen_pct)} en moyenne · ${fr(a.gagnants_pct, 0)} % gagnants · ${fr(a.pnl_sol, 4)} SOL` : "Aucun trade de l'IA fermé pour l'instant."}</div>`;
+}
+const nfr = v => v == null ? "–" : Number(v).toLocaleString("fr-FR", {maximumFractionDigits: 0});
+async function loadCreditsTop(){
+  const r = await fetchJson("/api/credits");
+  if (!r) return;
+  const p = r.projection_pct;
+  $("#tHel").textContent = `${fr(r.cycle_pct, 0)} %` + (p == null ? "" : ` · fin de cycle ${fr(p, 0)} %`);
+  $("#tHel").style.color = p == null ? "" : p > 100 ? "var(--red)" : p > 95 ? "var(--yellow, #e3b341)" : "";
+  return r;
+}
+$("#tHelius").onclick = () => { document.querySelector('nav button[data-tab="analysis"]').click();
+  setTimeout(() => $("#creditsCard").scrollIntoView({behavior: "smooth"}), 300); };
+loadCreditsTop(); setInterval(loadCreditsTop, 60000);
+async function loadCredits(){
+  const r = await loadCreditsTop();
+  const box = $("#anCredits");
+  if (!r) { box.innerHTML = `<div class="empty">Relance le bot pour compter les crédits Helius.</div>`; return; }
+  const proj = r.projection_fin_cycle, over = proj != null && proj > r.quota;
+  const cls = proj == null ? "" : proj > r.quota ? "neg" : "pos";
+  const usage = (r.par_usage_24h || []).map(u => `<tr><td>${esc(u.usage)}</td><td class="n">${nfr(u.credits)}</td><td class="n">${fr(u.pct, 0)} %</td></tr>`).join("");
+  const eco = (r.economies || []).map(e => `<tr><td>${esc(e.proposition)}<div class="reason">${esc(e.inconvenient)}</div></td>
+      <td class="n">≈ ${nfr(e.credits_par_jour)}</td></tr>`).join("");
+  box.innerHTML = `<div style="display:flex;gap:28px;flex-wrap:wrap">
+      <div><div class="lbl">Utilisés sur le cycle</div><div class="big">${nfr(r.cycle_utilise)}</div><div class="sub">${fr(r.cycle_pct, 1)} % de ${nfr(r.quota)} · remise à zéro le ${esc((r.fin_cycle || "").slice(0, 10))} (${fr(r.jours_restants, 1)} j)</div></div>
+      <div><div class="lbl">Aujourd'hui</div><div class="big">${nfr(r.aujourdhui)}</div><div class="sub">dernières 24 h : ${nfr(r.dernieres_24h)} (${r.heures_actives_24h} h actives)</div></div>
+      <div><div class="lbl">Rythme</div><div class="big">${r.par_jour == null ? "–" : nfr(r.par_jour) + " / j"}</div><div class="sub">${esc(r.base_rythme || "")}</div></div>
+      <div><div class="lbl">Projection fin de cycle</div><div class="big ${cls}">${proj == null ? "–" : nfr(proj)}</div><div class="sub">${proj == null ? "" : fr(r.projection_pct, 0) + " % du quota" + (over ? " · quota dépassé !" : "")}</div></div>
+    </div>
+    <div class="reason" style="margin-top:8px">Collecteur d'historique : historique groupé Helius dans une réserve de ${nfr(r.reserve_historique || 30000)} crédits au plus par cycle (comptés à part, hors de ce total), puis RPC public gratuit.</div>
+    <div class="qsgrp">Par usage — dernières 24 h</div>
+    ${usage ? `<table><tr><th>usage</th><th class="n">crédits</th><th class="n">part</th></tr>${usage}</table>` : `<div class="empty">Rien de compté pour l'instant (le bot compte depuis la version 2026.12.07-4).</div>`}
+    <div class="qsgrp">Ce qui réduirait le plus la consommation (rien n'est appliqué sans ton accord)</div>
+    ${eco ? `<table><tr><th>proposition</th><th class="n">crédits gagnés / jour</th></tr>${eco}</table>` : `<div class="empty">Propositions dès qu'il y a assez de mesures.</div>`}
+    <div class="qsgrp">Recaler sur le tableau de bord Helius</div>
+    <div class="qsrow"><label class="l">Crédits utilisés (lus sur helius.dev)</label><input id="calIn" inputmode="numeric" placeholder="${nfr(r.cycle_utilise)}" style="width:140px"></div>
+    <div class="qsrow"><label class="l">Remise à zéro le (facultatif)</label><input id="calEnd" type="date" value="${esc((r.fin_cycle || "").slice(0, 10))}"></div>
+    <div class="qsfoot"><button class="primary" id="calSave">Recaler</button><span class="msg" id="calMsg"></span>
+      <span class="reason">Dernier calage : ${nfr(r.calage && r.calage.credits)} le ${esc(r.calage && r.calage.date || "")}</span></div>`;
+  $("#calSave").onclick = async () => {
+    const m = $("#calMsg"), v = $("#calIn").value.replace(/[\s .]/g, "");
+    if (!/^\d+$/.test(v)) { m.className = "msg err"; m.textContent = "Nombre de crédits invalide"; return; }
+    const [code, res] = await api("/api/credits/calage", {credits: v, fin_cycle: $("#calEnd").value});
+    if (code !== 200) { m.className = "msg err"; m.textContent = (res.errors || ["erreur"]).join(" "); return; }
+    m.className = "msg ok"; m.textContent = "✔ Recalé"; setTimeout(loadCredits, 500);
+  };
+}
+async function loadAnalysis(){
+  loadLearn();
+  loadCredits();
+  loadDecider();
+  const q = `profile=${encodeURIComponent($("#anProfile").value)}&days=${$("#anDays").value}`;
+  const r = await fetch("/api/analysis?" + q).then(r => r.json()).catch(() => null);
+  if (!r || r.error) { $("#anSummary").innerHTML = `<div class="empty">${esc(r && r.error || "Analyse indisponible")}</div>`; return; }
+  const sel = $("#anProfile"), cur = sel.value;
+  sel.innerHTML = `<option value="">tous les profils</option>` + r.profils.map(p => `<option ${p===cur?"selected":""}>${esc(p)}</option>`).join("");
+  const g = r.global, su = r.suivi;
+  const line = (lbl, s) => s && s.n ? `<tr><td>${lbl}</td><td class="n">${s.n}</td><td class="n">${fr(s.taux,0)} %</td><td class="n">${fr(s.x2,0)} %</td><td class="n">${fr(s.x5,0)} %</td><td class="n">${xf(s.pic_median)}</td><td class="n">${fr(s.stop_avant_pic,0)} %</td></tr>` : "";
+  const head = `<tr><th></th><th class="n">coins</th><th class="n">gagnants</th><th class="n">pic ≥ x2</th><th class="n">pic ≥ x5</th><th class="n">pic médian</th><th class="n">stop avant le pic</th></tr>`;
+  $("#anSummary").innerHTML = `<div class="muted" style="margin-bottom:8px">${su.suivis} coins analysés · ${su.en_attente} en cours de suivi (résultat ${fr(su.horizon_min,0)} min après la décision)${su.erreurs.length ? ` · dernière erreur : ${esc(su.erreurs[su.erreurs.length-1])}` : ""}</div>`
+    + (g.n ? `<table>${head}${line("<b>Tous</b>", g)}${line("Achetés", r.par_decision["ACHAT"])}${line("Rejetés après observation", r.par_decision["rejeté"])}${line("Écartés d'office", r.par_decision["écarté"])}${line("Non achetés (limite)", r.par_decision["non acheté"])}</table>`
+           : `<div class="empty">Pas encore de résultat : les premiers arrivent ${fr(su.horizon_min,0)} min après les premières décisions.</div>`);
+  $("#anProps").innerHTML = r.propositions.length ? r.propositions.map(p => `<div style="padding:8px 0;border-bottom:1px solid #1d2128;display:flex;gap:12px;align-items:center">
+      <div style="flex:1"><b>${esc(p.label)}</b> : ${esc(p.actuel)} → <b>${esc(p.propose)}</b> <span class="tag ${p.sens==="assouplir"?"buy":"rej"}">${p.sens}</span>
+      <div class="reason">${p.n} coins auraient changé de sort, dont ${fr(p.taux,0)} % gagnants (moyenne : ${fr(g.taux,0)} %) · pic médian ${xf(p.pic_median)}</div></div>
+      <button onclick="applyProp('${esc(p.path)}', ${JSON.stringify(p.propose)})">Appliquer au profil actif</button></div>`).join("")
+    : `<div class="empty">${g.n >= r.min_coins_propositions ? "Aucun réglage ne se démarque clairement pour l'instant." : `Les propositions apparaissent à partir de ${r.min_coins_propositions} coins analysés (actuellement ${g.n || 0}) : en dessous, ce serait du hasard.`}</div>`;
+  $("#anFilters").innerHTML = r.filtres.length ? `<table><tr><th>raison</th><th class="n">coins</th><th class="n">gagnants</th><th class="n">pic ≥ x2</th><th class="n">pic médian</th><th>verdict</th></tr>`
+    + r.filtres.map(f => `<tr><td>${esc(f.raison)}</td><td class="n">${f.n}</td><td class="n">${fr(f.taux,0)} %</td><td class="n">${fr(f.x2,0)} %</td><td class="n">${xf(f.pic_median)}</td><td>${esc(f.verdict)}</td></tr>`).join("") + `</table>`
+    : `<div class="empty">Rien pour l'instant.</div>`;
+  const rowT = (x, extra) => `<tr><td class="muted" style="font:12px var(--mono)">${esc(x.date)}</td><td>${tok(x.mint, x.symbol)}</td><td class="n">${fmtUsd(x.ref_mcap_usd)}</td>
+      <td class="n"><b class="${x.peak_x >= (x.tp_multiple || 1.5) ? "pos" : ""}">${xf(x.peak_x)}</b> <span class="muted">après ${fr(x.peak_after_min,0)} min</span></td><td class="n">${xf(x.low_before_peak_x)}</td><td class="n">${xf(x.final_x)}</td><td>${extra}</td></tr>`;
+  const th = `<tr><th>date</th><th>token</th><th class="n">MC à la décision</th><th class="n">pic</th><th class="n">creux avant le pic</th><th class="n">fin du suivi</th><th></th></tr>`;
+  $("#anMissed").innerHTML = r.rates.length ? `<table>${th}${r.rates.map(x => rowT(x, `<span class="reason">${esc((x.reasons||[]).join(" · "))}</span>`)).join("")}</table>` : `<div class="empty">Aucun gagnant raté pour l'instant.</div>`;
+  $("#anBought").innerHTML = r.achats.length ? `<table>${th}${r.achats.map(x => rowT(x, vtag(x.verdict))).join("")}</table>` : `<div class="empty">Aucun achat analysé pour l'instant.</div>`;
+}
+$("#anRefresh").onclick = loadAnalysis;
+$("#anProfile").onchange = loadAnalysis;
+$("#anDays").onchange = loadAnalysis;
+async function applyProp(path, value){
+  if (!confirm(`Appliquer ${path} = ${value} au profil actif ?`)) return;
+  const [ok, res] = await api("/api/analysis/apply", {path, value});
+  alert(ok ? "Réglage appliqué." : "Erreur : " + ((res && res.errors) || []).join(" "));
+  loadAnalysis();
+}
+async function runSearch(){
+  const q = $("#decSearch").value.trim();
+  if (!q) { searchResults = null; if (state) render(state); return; }
+  const [, res] = await api(`/api/decisions?q=${encodeURIComponent(q)}&screened=${$("#showScreened").checked || true ? 1 : 0}`);
+  searchResults = res.results || [];
+  if (state) render(state);
+}
+document.addEventListener("input", e => { if (e.target.id === "decSearch") { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 250); } });
+setInterval(() => { if ($("#decSearch") && $("#decSearch").value.trim()) runSearch(); }, 5000);
+const openDetails = new Set();     // détails ouverts : conservés entre deux rafraîchissements
+document.addEventListener("toggle", e => {
+  const k = e.target.dataset && e.target.dataset.k;
+  if (!k) return;
+  e.target.open ? openDetails.add(k) : openDetails.delete(k);
+}, true);
+const val = v => /^https?:\/\//.test(String(v)) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(String(v).replace(/^https?:\/\/(www\.)?/, ""))}</a>` : `<b>${esc(v)}</b>`;
+$("#toggle").onclick = () => api(state && state.running ? "/api/stop" : "/api/start", {}).then(refresh);
+
+const PAGE_VERSION = "2026.12.07-2";   // version de cette page (mise à jour à chaque version du bot)
+/* ---------- SOL ⇄ dollars ---------- */
+let cur = "SOL";
+try { cur = localStorage.getItem("memebot_cur") || "SOL"; } catch(e) {}
+const solUsd = () => (state && state.sol_usd) || 0;
+const usdOk = () => cur === "USD" && solUsd() > 0;
+function money(sol, d = 4){            // montant en SOL affiché dans l'unité choisie
+  if (sol == null || isNaN(sol)) return "–";
+  if (usdOk()) { const v = sol * solUsd(); return (v < 0 ? "-" : "") + "$" + fr(Math.abs(v), Math.abs(v) >= 1000 ? 0 : 2); }
+  return fr(sol, d) + " SOL";
+}
+function smoney(sol, d = 4){ return sol > 0 ? "+" + money(sol, d) : money(sol, d); }
+function setCur(c){
+  cur = c; try { localStorage.setItem("memebot_cur", c); } catch(e) {}
+  if (state) render(state);
+  drawWin();
+  if (!$("#calModal").classList.contains("hidden")) drawCal();
+}
+$("#curBtn").onclick = () => setCur(cur === "SOL" ? "USD" : "SOL");
+document.querySelectorAll("#calCur button").forEach(b => b.onclick = () => setCur(b.dataset.cur));
+
+/* Requête avec délai max : une requête bloquée ne fige plus jamais les boutons */
+async function fetchJson(url, ms = 8000){
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, {signal: ctl.signal}); return r.ok ? await r.json() : null; }
+  catch(e) { return null; } finally { clearTimeout(timer); }
+}
+/* ---------- ⚙ réglages rapides de chaque colonne ---------- */
+const QS = {
+  new: {title: "⚙ Nouveaux — pré-filtres", groups: [
+    ["Avant toute analyse", [["prefilter","x_link_filter"], ["prefilter","exclude_mayhem"], ["prefilter","max_dev_initial_buy_pct"]]],
+    ["Pré-analyse (bundlers, insiders)", [["prefilter","prescreen_delay_sec"], ["prefilter","min_buys_before_prescreen"],
+      ["prefilter","max_bundle_pct"], ["prefilter","max_bundle_wallets"], ["prefilter","max_insider_pct"]]],
+    ["Mode Snipe", [["snipe","enabled"]]]]},
+  obs: {title: "⚙ En observation", groups: [
+    ["Bonding curve", [["bonding","observe_sec"], ["bonding","max_watch_sec"], ["bonding","min_unique_buyers"], ["bonding","min_buys"],
+      ["bonding","min_volume_sol"], ["bonding","min_buy_sell_ratio"], ["bonding","min_mcap_usd"], ["bonding","max_mcap_usd"],
+      ["bonding","max_stale_sec"], ["bonding","max_idle_sec"], ["bonding","reject_if_dev_sells"]]],
+    ["Tokens migrés", [["migrated","observe_sec"], ["migrated","max_watch_sec"], ["migrated","min_liquidity_usd"], ["migrated","min_mcap_usd"]]]]},
+  dec: {title: "⚙ Décisions", groups: [
+    ["Achat", [["position","trade_size_sol"]]],
+    ["Sorties", [["exit","take_profit_multiple"], ["exit","stop_loss_pct"], ["exit","stall_exit"], ["exit","stall_window_sec"],
+      ["exit","stall_grace_sec"], ["exit","stall_min_new_buyers"]]],
+    ["Suivi après coup (commun à tous les profils)", [["analysis","enabled"], ["analysis","horizon_min"], ["analysis","drop_dead_after_sec"]]]]},
+};
+let qsData = null, qsKey = null;
+async function openQs(key){
+  qsKey = key; $("#qsMsg").textContent = ""; $("#qsMsg").className = "msg";
+  $("#qsTitle").textContent = QS[key].title; $("#qsBody").innerHTML = `<div class="empty">Chargement…</div>`;
+  $("#qsModal").classList.remove("hidden");
+  const d = await fetchJson("/api/config");
+  if (!d) { $("#qsBody").innerHTML = `<div class="empty">Le bot ne répond pas.</div>`; return; }
+  qsData = d;
+  const prof = d.profiles.profiles[d.editing - 1];
+  $("#qsProf").textContent = `· profil « ${prof.name} »`;
+  const find = (sec, k) => { const s = d.schema.find(x => x.key === sec); return s && s.fields.find(f => f.key === k); };
+  $("#qsBody").innerHTML = QS[key].groups.map(([title, list]) => {
+    const rows = list.map(([sec, k]) => { const f = find(sec, k); if (!f || !(sec in d.values)) return "";
+      return `<div class="qsrow"><label class="l" for="q_${sec}_${k}">${esc(f.label)}${f.help ? `<small>${esc(f.help)}</small>` : ""}</label>
+        ${inputFor(sec, f, d.values[sec][k]).replace(/id="f_/g, 'id="q_')}</div>`; }).join("");
+    return rows ? `<div class="qsgrp">${esc(title)}</div>${rows}` : "";
+  }).join("");
+}
+function closeQs(){ $("#qsModal").classList.add("hidden"); }
+$("#qsSave").onclick = async () => {
+  if (!qsData) return;
+  const vals = JSON.parse(JSON.stringify(qsData.values));
+  for (const [, list] of QS[qsKey].groups) for (const [sec, k] of list) {
+    const el = $(`#q_${sec}_${k}`); if (!el) continue;
+    vals[sec][k] = el.type === "checkbox" ? el.checked : el.value;
+  }
+  const [code, res] = await api("/api/config", {values: vals, profile: qsData.editing});
+  const m = $("#qsMsg");
+  if (code !== 200) { m.className = "msg err"; m.textContent = (res.errors || ["erreur"]).join(" "); return; }
+  m.className = "msg ok"; m.textContent = "✔ Enregistré et appliqué";
+  if (typeof schema !== "undefined" && schema) loadSettings(qsData.editing);   // l'onglet Réglages reste à jour
+  refresh(); setTimeout(closeQs, 700);
+};
+$("#qsCancel").onclick = closeQs; $("#qsClose").onclick = closeQs;
+$("#qsModal").onclick = e => { if (e.target.id === "qsModal") closeQs(); };
+$("#qsAll").onclick = e => { e.preventDefault(); closeQs(); document.querySelector('nav button[data-tab="settings"]').click(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeQs(); });
+document.querySelectorAll(".gear").forEach(b => b.onclick = () => openQs(b.dataset.qs));
+
+/* ---------- % de réussite (période au choix) ---------- */
+let winPeriod = "86400", winData = null, lastClosed = null;
+try { winPeriod = localStorage.getItem("memebot_winper") ?? "86400"; } catch(e) {}
+let winSeq = 0;
+async function loadWin(){
+  const seq = ++winSeq, per = winPeriod;
+  document.querySelectorAll("#winPer button").forEach(b => b.classList.toggle("on", b.dataset.p === per));
+  const r = await fetchJson("/api/winrate?period=" + per);
+  if (seq !== winSeq) return;                 // une demande plus récente a été faite entre-temps
+  winData = r; drawWin();
+}
+function drawWin(){
+  const r = winData;
+  if (!r) { $("#closed").textContent = "–"; $("#winrate").textContent = "relance le bot pour activer"; return; }
+  $("#closed").innerHTML = r.taux == null ? "–" : `<span style="color:${r.taux >= 50 ? "var(--green)" : "var(--text)"}">${fr(r.taux,0)} %</span>`;
+  $("#winrate").innerHTML = r.trades ? `${r.gagnants} / ${r.trades} trades gagnants · <span class="${cls(r.pnl_sol || 0)}">${smoney(r.pnl_sol || 0,3)}</span>` : "aucun trade fermé sur cette période";
+}
+document.querySelectorAll("#winPer button").forEach(b => b.onclick = () => {
+  winPeriod = b.dataset.p; try { localStorage.setItem("memebot_winper", winPeriod); } catch(e) {}
+  loadWin();
+});
+loadWin(); setInterval(loadWin, 30000);
+
+/* ---------- gagnants ratés (période au choix) ---------- */
+let missPeriod = "86400", missData = null;
+try { missPeriod = localStorage.getItem("memebot_missper") ?? "86400"; } catch(e) {}
+const PER_LBL = {"600":"10 dernières minutes","3600":"dernière heure","86400":"dernières 24 h","604800":"7 derniers jours","2592000":"30 derniers jours","0":"depuis le début"};
+let missSeq = 0;
+async function loadMissed(){
+  const seq = ++missSeq, per = missPeriod;
+  document.querySelectorAll("#missPer button").forEach(b => b.classList.toggle("on", b.dataset.p === per));
+  const r = await fetchJson("/api/missed?period=" + per);
+  if (seq !== missSeq) return;
+  missData = r;
+  if (!r) { $("#missed").textContent = "–"; $("#missedSub").textContent = "relance le bot pour activer"; return; }
+  $("#missed").innerHTML = `<span style="color:${r.count ? "var(--yellow)" : "var(--text)"}">${r.count}</span>`;
+  $("#missedSub").textContent = r.suivis ? `sur ${r.suivis} coins écartés suivis` : "aucun résultat sur cette période";
+  if (!$("#missModal").classList.contains("hidden")) drawMissed();
+}
+function drawMissed(){
+  const r = missData;
+  $("#missTitle").textContent = "· " + PER_LBL[missPeriod];
+  $("#missList").innerHTML = r && r.items.length ? r.items.map(x => `<div class="mrow">
+      <span class="t">${esc((x.date||"").slice(0,10) === new Date().toLocaleDateString("sv-SE") ? (x.date||"").slice(11,16) : (x.date||"").slice(8,10) + "/" + (x.date||"").slice(5,7))}</span>
+      <div style="min-width:0">${tok(x.mint, x.symbol)} <span class="muted" style="font-size:12px">${usdK(x.ref_mcap_usd)}</span>
+        <div class="r" title="${esc((x.reasons||[]).join(" · "))}">${esc((x.reasons||[])[0] || "")}</div></div>
+      <span class="x">x${fr(x.peak_x, x.peak_x >= 10 ? 0 : 1)}<small>en ${fr(x.peak_after_min || 0, 0)} min</small></span></div>`).join("")
+    : `<div class="empty">Aucun gagnant raté sur cette période.</div>`;
+}
+document.querySelectorAll("#missPer button").forEach(b => b.onclick = () => {
+  missPeriod = b.dataset.p; try { localStorage.setItem("memebot_missper", missPeriod); } catch(e) {}
+  loadMissed();
+});
+$("#missed").onclick = () => { $("#missModal").classList.remove("hidden"); drawMissed(); };
+$("#missClose").onclick = () => $("#missModal").classList.add("hidden");
+$("#missModal").onclick = e => { if (e.target.id === "missModal") $("#missModal").classList.add("hidden"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#missModal").classList.add("hidden"); });
+loadMissed(); setInterval(loadMissed, 30000);
+
+/* ---------- calendrier P&L ---------- */
+let calY, calM, calData = null, calSel = null;
+const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+async function openCal(y, m){
+  const now = new Date();
+  calY = y ?? now.getFullYear(); calM = m ?? now.getMonth() + 1; calSel = null;
+  $("#calModal").classList.remove("hidden");
+  const r = await fetch(`/api/calendar?month=${calY}-${String(calM).padStart(2,"0")}`)
+    .then(r => r.status === 404 ? {error: "old"} : r.json()).catch(() => null);
+  calData = r; drawCal();
+}
+function calMoney(sol){
+  if (!sol) return usdOk() ? "0$" : "0";
+  if (usdOk()) { const v = sol * solUsd(); return (v > 0 ? "+" : "-") + "$" + fr(Math.abs(v), 2); }
+  return (sol > 0 ? "+" : "") + fr(sol, 3);
+}
+function drawCal(){
+  document.querySelectorAll("#calCur button").forEach(b => b.classList.toggle("on", b.dataset.cur === (usdOk() ? "USD" : "SOL")));
+  $("#calTitle").textContent = `${MOIS[calM-1]} ${calY}`;
+  const r = calData;
+  if (!r || r.error) {
+    $("#calGrid").innerHTML = `<div class="empty" style="grid-column:1/-1">${r && r.error === "old"
+      ? "Le bot tourne encore sur une ancienne version qui n'a pas de calendrier : quitte puis relance Memebot."
+      : "Calendrier indisponible : le bot ne répond pas."}</div>`;
+    return;
+  }
+  $("#calMode").textContent = r.mode === "live" ? "RÉEL" : "SIMULATION";
+  const unit = usdOk() ? "" : " SOL";
+  $("#calTotal").innerHTML = `<span style="color:${r.total_sol > 0 ? "#4ade80" : r.total_sol < 0 ? "#ff2e7e" : "var(--text)"}">${calMoney(r.total_sol)}${r.total_sol ? unit : ""}</span>`;
+  const tot = r.gains_sol + Math.abs(r.pertes_sol);
+  $("#calBar").style.width = tot ? (r.gains_sol / tot * 100) + "%" : "50%";
+  $("#calWin").textContent = `${r.jours_gagnants} / ${calMoney(r.gains_sol).replace("+","")}${r.gains_sol ? unit : ""}`;
+  $("#calLoss").textContent = `${r.jours_perdants} / ${calMoney(-r.pertes_sol).replace("+","")}${r.pertes_sol ? unit : ""}`;
+  const first = new Date(calY, calM - 1, 1), nDays = new Date(calY, calM, 0).getDate();
+  const offset = (first.getDay() + 6) % 7;                 // lundi = 0
+  const now = new Date(), isCurMonth = now.getFullYear() === calY && now.getMonth() + 1 === calM;
+  let html = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].map(d => `<div class="dh">${d}</div>`).join("");
+  html += Array(offset).fill(`<div class="cday empty"></div>`).join("");
+  let best = 0, bestPnl = 0;                              // jour le plus gagnant du mois (en jaune)
+  for (let d = 1; d <= nDays; d++) { const v = r.jours[d] ? r.jours[d].pnl_sol : 0; if (v > bestPnl) { best = d; bestPnl = v; } }
+  for (let d = 1; d <= nDays; d++) {
+    const x = r.jours[d], pnl = x ? x.pnl_sol : 0;
+    const k = d === best ? "p best" : pnl > 0 ? "p" : pnl < 0 ? "n" : "";
+    html += `<div class="cday ${k} ${x ? "has" : ""} ${isCurMonth && d === now.getDate() ? "today" : ""} ${calSel === d ? "sel" : ""}" data-day="${d}">
+      <span class="d">${d}</span><div>${calMoney(pnl)}${x ? `<small>${x.ventes} vente${x.ventes > 1 ? "s" : ""}</small>` : ""}</div></div>`;
+  }
+  $("#calGrid").innerHTML = html;
+  document.querySelectorAll("#calGrid .cday.has").forEach(c => c.onclick = () => { calSel = +c.dataset.day; drawCal(); });
+  const sel = calSel && r.jours[calSel];
+  const wr = sel && sel.taux != null
+    ? ` <span style="margin-left:10px;font-weight:700;color:${sel.taux >= 50 ? "var(--green)" : sel.taux >= 30 ? "var(--yellow)" : "var(--red)"}" title="${sel.gagnants} trade(s) gagnant(s) sur ${sel.nb_trades}">${fr(sel.taux, 0)} % de réussite</span><span class="muted" style="font-weight:400"> · ${sel.gagnants}/${sel.nb_trades} trades</span>` : "";
+  $("#calDet").innerHTML = sel ? `<table><tr><th>${calSel} ${MOIS[calM-1]}${wr}</th><th>token</th><th>raison</th><th class="n">P&amp;L</th></tr>`
+    + sel.trades.map(t => `<tr><td class="muted">${esc(t.heure)}</td><td>${tok(t.mint, t.symbol)}</td><td class="reason">${esc(t.raison)}<br>MC ${mcapCell(t, false)}</td>
+      <td class="n ${cls(t.pnl_sol)}">${smoney(t.pnl_sol)}</td></tr>`).join("") + `</table>` : "";
+}
+document.querySelectorAll("[data-cal]").forEach(e => e.onclick = () => openCal());
+
+/* ---------- changer le capital (simulation) ---------- */
+function openCap(){
+  const c = state && state.capital; if (!c) return;
+  const body = $("#capBody");
+  if (state.mode !== "paper") {
+    body.innerHTML = `<div class="reason" style="margin-top:8px">En mode réel, le capital est le solde de ton portefeuille Solana : il ne se change pas ici. Envoie ou retire des SOL sur le portefeuille.</div>`;
+  } else {
+    const usd = usdOk(), k = usd ? solUsd() : 1, unit = usd ? "$" : "SOL";
+    const invested = Math.max(0, c.equity - c.cash);
+    body.innerHTML = `
+      <div class="qsrow"><label class="l">Capital actuel</label><b>${money(c.equity)}</b></div>
+      ${invested > 0 ? `<div class="qsrow"><label class="l">Dont position ouverte<small>Le nouveau capital ne peut pas être plus petit.</small></label><b>${money(invested)}</b></div>` : ""}
+      <div class="qsrow"><label class="l" for="capIn">Nouveau capital</label>
+        <span class="inp"><input type="number" id="capIn" min="0" step="${usd ? 1 : 0.1}" value="${usd ? Math.round(c.equity * k) : (+c.equity).toFixed(2)}"><span class="unit">${unit}</span></span></div>
+      <div class="reason" style="margin-top:8px">Seul le solde disponible change : l'historique des trades, le calendrier et le % de réussite restent tels quels. Le P&amp;L du jour n'est pas faussé.</div>
+      <div class="qsfoot"><button class="primary" id="capSave">Appliquer</button><button id="capCancel">Annuler</button><span class="msg" id="capMsg"></span></div>`;
+    const inp = $("#capIn"); inp.focus(); inp.select();
+    inp.onkeydown = e => { if (e.key === "Enter") $("#capSave").click(); };
+    $("#capCancel").onclick = closeCap;
+    $("#capSave").onclick = async () => {
+      const v = parseFloat(String(inp.value).replace(",", ".")), m = $("#capMsg");
+      if (!(v > 0)) { m.className = "msg err"; m.textContent = "Montant invalide"; return; }
+      const [code, res] = await api("/api/capital", {sol: v / k});
+      if (code !== 200) { m.className = "msg err"; m.textContent = (res.errors || ["erreur"]).join(" "); return; }
+      m.className = "msg ok"; m.textContent = "✔ Capital modifié";
+      setTimeout(() => { refresh(); closeCap(); }, 600);
+    };
+  }
+  $("#capModal").classList.remove("hidden");
+}
+function closeCap(){ $("#capModal").classList.add("hidden"); }
+document.querySelectorAll("[data-cap]").forEach(e => e.onclick = openCap);
+$("#capClose").onclick = closeCap;
+$("#capModal").onclick = e => { if (e.target.id === "capModal") closeCap(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCap(); });
+$("#calPrev").onclick = () => { let y = calY, m = calM - 1; if (m < 1) { m = 12; y--; } openCal(y, m); };
+$("#calNext").onclick = () => { let y = calY, m = calM + 1; if (m > 12) { m = 1; y++; } openCal(y, m); };
+$("#calClose").onclick = () => $("#calModal").classList.add("hidden");
+$("#calModal").onclick = e => { if (e.target.id === "calModal") $("#calModal").classList.add("hidden"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#calModal").classList.add("hidden"); });
+
+/* ---------- éléments visuels des cartes ---------- */
+let srcFilter = "";
+document.querySelectorAll("#srcSeg button").forEach(b => b.onclick = () => {
+  srcFilter = b.dataset.src;
+  document.querySelectorAll("#srcSeg button").forEach(x => x.classList.toggle("on", x === b));
+  if (state) render(state);
+});
+const srcOk = src => !srcFilter || (srcFilter === "migré" ? src !== "courbe" : src === srcFilter);
+const termUrl = mint => esc((state && state.terminal_url || "{mint}").replace("{mint}", mint));
+const symLink = (mint, sym) => `<a class="sym" href="${termUrl(mint)}" target="_blank" rel="noopener" title="Ouvrir sur Terminal">${esc(sym || "?")}</a>`;
+const hue = m => { let h = 0; for (const c of String(m)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const initials = s => esc(String(s || "?").replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3).toUpperCase() || "?");
+const badImg = new Set();          // logos introuvables : on ne les redemande plus
+function imgFail(el){ badImg.add(el.getAttribute("src")); el.remove(); }
+function avatar(mint, sym, img, dot){
+  const h = hue(mint), bg = `background:linear-gradient(135deg,hsl(${h},70%,55%),hsl(${(h+50)%360},70%,40%))`;
+  const im = img && !badImg.has(img) ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="imgFail(this)">` : "";
+  return `<div class="av" style="${bg}"><span style="position:absolute">${initials(sym)}</span>${im ? `<span style="position:absolute;inset:0">${im}</span>` : ""}<b class="${dot||""}"></b></div>`;
+}
+const ageS = s => s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.floor(s/60)}m ${String(Math.round(s%60)).padStart(2,"0")}s` : `${(s/3600).toFixed(1)}h`;
+const usdK = v => v == null ? "–" : "$" + (v >= 1e6 ? fr(v/1e6, 2) + "M" : v >= 1e3 ? fr(v/1e3, 1) + "K" : fr(v, 0));
+const xLink = u => u ? `<a class="xk" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">𝕏 ✓</a>` : "";
+const twLine = u => u ? `<a class="tw" href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, ""))}</a>` : "";
+const pctChip = (lbl, v, bad) => v == null ? `<span class="chip y">${lbl} …</span>` : `<span class="chip ${v > bad ? "r" : ""}">${lbl} ${fr(v, v < 10 ? 1 : 0)} %</span>`;
+
+function momLine(m){
+  if (!m) return "";
+  const col = m.etat === "fort" ? "var(--green)" : m.etat === "faible" ? "var(--yellow)" : "var(--red)";
+  return `<div style="font-size:12px;margin-top:5px;color:var(--muted)" title="Élan sur les ${fr(m.window,0)} dernières secondes. « Figé » : plus de nouveaux acheteurs, flux vendeur et prix qui ne monte plus — le bot sort pour limiter la perte.">
+    élan <b style="color:${col}">${esc(m.etat)}</b>${m.fiable === false ? " (en observation)" : ""} · ${m.new_buyers} ${m.new_buyers > 1 ? "nouveaux acheteurs" : "nouvel acheteur"} / ${fr(m.window,0)} s
+    · flux <span class="${cls(m.net_sol)}">${m.net_sol > 0 ? "+" : ""}${fr(m.net_sol, 2)} SOL</span> · prix <span class="${cls(m.trend_pct)}">${m.trend_pct > 0 ? "+" : ""}${fr(m.trend_pct, 0)} %</span>
+    ${m.last_buy_sec != null ? `· dernier achat il y a ${fmtDur(m.last_buy_sec)}` : ""}</div>`;
+}
+function renderPositions(ps){
+  const box = $("#positions");
+  box.classList.toggle("on", ps.length > 0);
+  if (!ps.length) {
+    box.innerHTML = `<div class="empty">${state.running ? "Aucune position — le bot cherche et analyse des tokens." : "Aucune position — le bot est arrêté."}</div>`;
+    return;
+  }
+  const p = ps[0];
+  const lo = Math.min(p.stop - 0.1, p.multiple - 0.05), hi = Math.max(p.target + 0.3, p.multiple + 0.1);
+  const pct = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  box.innerHTML = `${avatar(p.mint, p.symbol, p.image, p.multiple >= 1 ? "" : "bad")}
+    <div style="flex:1;min-width:0">
+      <div class="l1">${symLink(p.mint, p.symbol)}<span class="full">${esc(p.name || "")}</span><span class="age">${ageS(p.held_min*60)}</span>
+        ${p.tp_done ? '<span class="chip">mise récupérée</span>' : ""}${xLink(p.x_link)}</div>
+      <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-top:2px">
+        <span class="big ${cls(p.multiple-1)}">x${fr(p.multiple,2)}</span>
+        <span class="${cls(p.pnl_sol)}" style="font-weight:600;white-space:nowrap">${smoney(p.pnl_sol)}</span>
+        <span class="muted" style="white-space:nowrap" title="Market cap à l'achat → maintenant (mise à jour chaque seconde)">MC achat <b style="color:var(--text)">${usdK(p.entry_mcap_usd)}</b> → <b style="color:var(--cyan)">${usdK(p.mcap_usd)}</b>${p.entry_mcap_usd && p.mcap_usd ? ` <span class="${cls(p.mcap_usd - p.entry_mcap_usd)}">(${sign((p.mcap_usd / p.entry_mcap_usd - 1) * 100, 0)} %)</span>` : ""}</span></div>
+      <div class="pbar"><i style="width:${pct(p.multiple)}%"></i><s style="left:${pct(1)}%"></s><u style="left:${pct(p.multiple)}%"></u></div>
+      ${p.after_tp ? `<div style="font-size:12px;margin-top:5px;color:var(--muted)" title="Après l'objectif : le bot revend un morceau à chaque palier pendant la montée, et vend le reste si le prix redescend sous le seuil du trailing stop">prix x${fr(p.after_tp.price_x,2)} · plus haut x${fr(p.after_tp.peak_x,2)} · ${p.after_tp.next_ladder ? `prochain palier <b>x${fr(p.after_tp.next_ladder,0)}</b> · ` : ""}vente du reste sous <b>x${fr(p.after_tp.floor_x,2)}</b> (−${fr(p.after_tp.trail_pct,0)} %)</div>` : momLine(p.momentum)}
+      <div class="plab"><span>stop x${fr(p.stop,2)}</span><span>mise ${money(p.cost,3)} · plus haut x${fr(p.peak_multiple,2)}${p.proceeds > 0 ? ` · encaissé ${money(p.proceeds,3)}` : ""}</span><span>objectif x${fr(p.target,2)}</span></div>
+    </div>
+    <button class="danger ${armedSell===p.mint?"armed":""}" data-sell="${p.mint}">${armedSell===p.mint ? "Confirmer" : "Vendre"}</button>`
+    + (ps.length > 1 ? `<span class="muted">+${ps.length-1}</span>` : "");
+  document.querySelectorAll("[data-sell]").forEach(b => b.onclick = () => {
+    const m = b.dataset.sell;
+    if (armedSell === m) { api("/api/sell", {mint:m}); armedSell = null; b.textContent = "Vente envoyée…"; b.disabled = true; }
+    else { armedSell = m; b.textContent = "Confirmer"; b.classList.add("armed");
+      setTimeout(() => { if (armedSell===m) armedSell = null; }, 5000); }
+  });
+}
+
+function scoreChips(x){
+  let out = "";
+  if (x.score != null) out += `<span class="chip ${x.score >= 0.4 ? "" : x.score >= 0.2 ? "y" : "m"}" title="Score appris (mode fantôme, n'achète pas) : chances estimées d'atteindre l'objectif avant le stop">🧠 ${fr(x.score * 100, 0)} %</span>`;
+  if (x.smart) out += `<span class="chip" title="Portefeuilles qui achètent souvent tôt les coins gagnants">💎 ${x.smart} gagnant${x.smart > 1 ? "s" : ""}</span>`;
+  if (x.linked === "…") out += `<span class="chip c" title="Recherche de portefeuilles financés par la même source">🔗 liés…</span>`;
+  else if (typeof x.linked === "number") out += `<span class="chip ${x.linked >= 15 ? "m" : x.linked >= 8 ? "y" : ""}" title="Part détenue par le plus gros groupe de portefeuilles financés par la même source (paquet découpé)">🔗 liés ${fr(x.linked,1)} %</span>`;
+  return out;
+}
+function watchCard(w, s){
+  const obs = w.phase === "observation";
+  const lim = w.age < w.observe || !w.max_watch ? w.observe : w.max_watch;
+  const prog = obs ? Math.min(100, w.age / lim * 100) : Math.min(95, w.age / (w.snipe ? 8 : 15) * 100);
+  const label = obs ? (lim === w.observe ? `${Math.round(w.age)} / ${Math.round(lim)} s` : `${Math.round(w.age)} / ${Math.round(lim)} s max`)
+    : (w.snipe ? "snipe…" : (w.reasons && /bundlers|insiders/.test(w.reasons[0]) ? "bundlers…" : "pré-analyse…"));
+  const volUsd = s.sol_usd ? w.volume * s.sol_usd : null;
+  const chips = w.source === "courbe" || w.source === "migration ?"
+    ? [pctChip("bundlers", w.bundle_pct, 10), pctChip("insiders", w.insider_pct, 20), w.dev_pct != null ? `<span class="chip">créateur ${fr(w.dev_pct,1)} %</span>` : "",
+       obs ? `<span class="chip c">vol ${fr(w.volume,1)} SOL</span>` : ""].join("")
+    : `<span class="chip c">vol ${fr(w.volume,1)} SOL</span><span class="chip ${w.ratio >= 1.3 ? "" : "y"}">ratio ${fr(w.ratio,1)}</span>`;
+  return {key: w.mint, av: avatar(w.mint, w.symbol, w.image, "wait"), body: `
+    <div class="mid">
+      <div class="l1">${symLink(w.mint, w.symbol)}<span class="full">${esc(w.name || "")}</span>${w.source !== "courbe" ? `<span class="chip c">${esc(w.source)}</span>` : ""}</div>
+      <div class="l2"><span class="age">${ageS(w.age)}</span>${xLink(w.x_link)}<span title="acheteurs uniques">👥 ${w.buyers}</span><span title="achats">🛒 ${w.buys ?? "–"}</span>${obs ? `<span class="${w.ratio >= 1.3 ? "pos" : ""}">ratio ${fr(w.ratio,1)}</span>` : ""}</div>
+      ${twLine(w.x_link)}
+      <div class="why">${esc((w.reasons||[]).join(" · "))}</div>
+      <div class="chips">${scoreChips(w)}${chips}</div>
+    </div>
+    <div class="rt"><div class="vm">V <b>${usdK(volUsd)}</b> &nbsp;MC <span class="c">${usdK(w.mcap_usd)}</span></div>
+      <div class="act wait"><i style="width:${prog}%"></i><span>${label}</span></div></div>`};
+}
+
+/* Mise à jour des colonnes sans tout reconstruire : seules les cartes qui changent sont réécrites,
+   et le logo d'une carte n'est jamais rechargé (avant : tout était recréé toutes les 0,75 s). */
+function patchCards(box, items, emptyHtml){
+  if (!items.length) {
+    if (box.dataset.empty !== emptyHtml) { box.innerHTML = `<div class="empty">${emptyHtml}</div>`; box.dataset.empty = emptyHtml; }
+    return;
+  }
+  if (box.dataset.empty !== undefined) { box.innerHTML = ""; delete box.dataset.empty; }
+  const old = new Map();
+  for (const el of [...box.children]) { if (el.dataset && el.dataset.key) old.set(el.dataset.key, el); else el.remove(); }
+  const keep = new Set();
+  let prev = null;
+  for (const it of items) {
+    if (keep.has(it.key)) continue;
+    let el = old.get(it.key);
+    if (!el) {
+      el = document.createElement("div"); el.className = "tc"; el.dataset.key = it.key;
+      el.innerHTML = `<div class="avw">${it.av}</div><div class="tcb">${it.body}</div>`;
+      el._av = it.av; el._body = it.body;
+    } else {
+      if (el._av !== it.av) { el.firstElementChild.innerHTML = it.av; el._av = it.av; }
+      if (el._body !== it.body) { el.lastElementChild.innerHTML = it.body; el._body = it.body; }
+    }
+    keep.add(it.key);
+    const want = prev ? prev.nextElementSibling : box.firstElementChild;
+    if (want !== el) box.insertBefore(el, want);
+    prev = el;
+  }
+  for (const [k, el] of old) if (!keep.has(k)) el.remove();
+}
+
+function decisionCard(d){
+  const kind = d.decision === "ACHAT" ? "buy" : d.decision === "écarté" ? "scr" : d.decision === "non acheté" ? "nb" : "rej";
+  const dot = kind === "buy" ? "" : kind === "rej" ? "bad" : "off";
+  const det = Object.entries(d.details||{}).map(([k,v]) => `${esc(k)} : ${val(v)}`).join(" · ");
+  const dk = `${d.mint}|${d.decision}|${d.time}`;
+  const su = d.suivi;
+  const peak = !su ? "" : su.pic != null
+    ? `<div class="peak" title="Pic atteint après la décision (creux avant le pic : ${xf(su.creux)})">pic après : <b style="color:${su.verdict==="gagnant" ? (d.decision==="ACHAT" ? "var(--green)" : "var(--yellow)") : "var(--muted)"}">${xf(su.pic)}</b>${su.verdict==="gagnant" && d.decision!=="ACHAT" ? " ⚠ raté" : su.verdict==="perdant" && d.decision!=="ACHAT" ? " ✓ évité" : ""}</div>`
+    : su.verdict === "en cours" ? `<div class="peak">suivi en cours…</div>`
+    : su.verdict === "mort" ? `<div class="peak" title="La market cap n'a pas bougé après le rejet : coin mort, plus suivi">coin mort · plus suivi</div>` : "";
+  return {key: dk, av: avatar(d.mint, d.symbol, d.image, dot), body: `
+    <div class="mid">
+      <div class="l1">${symLink(d.mint, d.symbol)}<span class="full">${esc(d.name || "")}</span>${d.source && d.source !== "courbe" ? `<span class="chip c">${esc(d.source)}</span>` : ""}</div>
+      <div class="l2"><span>${esc(d.time)}</span>${xLink(d.x_link)}<span>${fmtDur(d.age || 0)} après la création</span></div>
+      <div class="why" title="${esc(d.reasons.join(" · "))}">${esc(d.reasons.join(" · "))}</div>
+      ${d.score != null || d.smart ? `<div class="chips" style="margin-top:4px">${scoreChips(d)}</div>` : ""}
+      ${det ? `<details data-k="${esc(dk)}" ${openDetails.has(dk) ? "open" : ""}><summary>détails de l'analyse</summary><div class="reason" style="margin-top:4px">${det}</div></details>` : ""}
+    </div>
+    <div class="rt"><div class="vm" title="${d.mcap_now ? "Market cap au moment de la décision → maintenant (mise à jour toutes les 3 s tant que le coin est suivi)" : "Market cap au moment de la décision"}">MC ${d.mcap_now && d.mcap_usd
+        ? `<span class="muted">${usdK(d.mcap_usd)} →</span> <span class="${d.mcap_now >= d.mcap_usd ? "pos" : "neg"}">${usdK(d.mcap_now)}</span>`
+        : `<span class="c">${usdK(d.mcap_now || d.mcap_usd)}</span>`}</div>${peak}
+      <div class="act ${kind}">${d.decision === "ACHAT" ? "ACHAT" : esc(d.decision)}</div></div>`};
+}
+
+function mcapCell(r, isBuy){
+  const a = num(r.mcap_achat_usd), v = num(r.mcap_vente_usd);
+  if (isBuy) return a ? usdK(a) : "–";
+  if (!a && !v) return "–";
+  return `<span class="muted">${a ? usdK(a) : "?"} →</span> <b class="${a && v ? cls(v - a) : ""}">${v ? usdK(v) : "?"}</b>`;
+}
+function render(s){
+  state = s;
+  $("#mode").textContent = s.mode==="live" ? "● RÉEL" : "● SIMULATION";
+  $("#mode").className = "badge " + (s.mode==="live" ? "live" : "paper");
+  $("#dot").className = "dot" + (s.connected ? " on" : "");
+  $("#conn").textContent = s.connected ? "pump.fun connecté" : "flux pump.fun déconnecté";
+  $("#status").textContent = s.status;
+  $("#version").textContent = s.version ? "v" + s.version : "";
+  const stale = s.version && PAGE_VERSION !== "__VERSION__" && s.version !== PAGE_VERSION;
+  const cs = s.creator_shadow || {}, ev = cs.evaluation;
+  const shadowShow = !!ev && localStorage.getItem("shadowSeen") !== cs.alerte_le;
+  $("#shadowAlert").classList.toggle("hidden", !shadowShow);
+  if (shadowShow) $("#shadowText").innerHTML = `🔔 <b>Signal fantôme « créateur avec 2 coins morts vite ou plus »</b> : ${ev.coins_signales_juges} coins signalés jugés (le ${esc(cs.alerte_le)}). `
+    + `Net moyen ${fr(ev.signales.net_moyen,1)} % contre ${fr(ev.autres.net_moyen,1)} % pour les autres ; les éviter : ${sign(ev.gain_en_les_evitant_pts,1)} pts (IC 90 % ${ev.ic90.map(x => fr(x,1)).join(" à ")}). `
+    + `<b>${esc(ev.verdict)}</b>. Rien n'a changé dans les décisions : c'est à toi de décider. `
+    + `<a href="#" onclick="localStorage.setItem('shadowSeen', '${esc(cs.alerte_le)}'); return false;">OK, vu</a>`;
+  const lw = s.late_buy || {}, lev = lw.evaluation;
+  const lateShow = !!lev && localStorage.getItem("lateSeen") !== lw.alerte_le;
+  $("#lateAlert").classList.toggle("hidden", !lateShow);
+  if (lateShow) $("#lateText").innerHTML = `🔔 <b>Acheter plus tard ?</b> Comparaison prête (le ${esc(lw.alerte_le)}), sur des jours jamais vus, résultat net des 20 % de coins que l'IA classe le mieux : `
+    + Object.entries(lev).filter(([, v]) => v.tous).map(([age, v]) => `à ${esc(age)} ${fr(v.tous.net_tardif_top20,1)} % contre ${fr(v.tous.net_20s_top20,1)} % à 20 s (${v.tous.coins_juges} coins, <b>${esc(v.tous.verdict)}</b>)`).join(" ; ")
+    + `. Rien n'a changé dans les décisions : c'est à toi de décider. `
+    + `<a href="#" onclick="localStorage.setItem('lateSeen', '${esc(lw.alerte_le)}'); return false;">OK, vu</a>`;
+  $("#verAlert").classList.toggle("hidden", !stale);
+  if (stale) $("#verText").innerHTML = `🔄 Une nouvelle version du bot est installée (<b>${esc(PAGE_VERSION)}</b>), mais le bot tourne encore sur l'ancienne (<b>${esc(s.version)}</b>). `
+    + `Quitte puis relance <b>Memebot</b>, puis recharge cette page (F5). Certaines fonctions (calendrier, analyse…) ne marchent pas tant que ce n'est pas fait.`;
+  const pr = s.profile || {};
+  $("#darkBadge").classList.toggle("hidden", !pr.dark);
+  $("#snipeBadge").classList.toggle("hidden", !pr.snipe);
+  const sel = $("#profileSel");
+  const opts = (pr.profiles || []).map(x => `<option value="${x.n}" ${x.n===pr.active?"selected":""}>${x.snipe?"⚡":"👤"} ${esc(x.name)}${x.dark?" ☠":""}${x.paper_only?" 🔒":""}</option>`).join("");
+  if (sel.dataset.opts !== opts && document.activeElement !== sel) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+  const sh = s.stream || {};
+  $("#tpm").innerHTML = sh.trades_per_min == null ? "" : `trades/min <b style="color:var(--text)">${sh.trades_per_min}</b>`;
+  $("#blockAlert").classList.toggle("hidden", !s.buy_block);
+  if (s.buy_block) $("#blockText").innerHTML = /perte du jour/.test(s.buy_block)
+    ? `⏸ <b>Achats suspendus</b> : ${esc(s.buy_block)} (limite ${fr(s.max_daily_loss_pct,0)} %). Le bot continue d'analyser les coins (notés « non acheté ») et reprend les achats à minuit. Pour changer la limite : Réglages → Gestion du risque → « Perte max par jour ».`
+    : `⏸ <b>Achats suspendus</b> : ${esc(s.buy_block)}. Le bot continue d'analyser les coins (notés « non acheté »).`;
+  const pf = s.perf || {};
+  $("#perf").innerHTML = pf.step_ms != null ? `RAM <b style="color:var(--text)">${pf.ram_mb != null ? pf.ram_mb + " Mo" : "?"}</b> · moteur <b style="color:${pf.step_ms > 500 ? "var(--yellow)" : "var(--text)"}">${fr(pf.step_ms, 0)} ms</b>/tour · ${pf.tokens} coins en mémoire` : "";
+  const frozen = (s.engine_lag || 0) > 20;
+  $("#alert").classList.toggle("hidden", !sh.warning && !frozen);
+  $("#alertText").textContent = frozen
+    ? `⚠️ Le moteur du bot ne répond plus depuis ${fmtDur(s.engine_lag)} (les chiffres affichés ne bougent plus). Il se relance tout seul si la connexion est en cause ; sinon ferme la fenêtre noire et relance « Lancer le bot ».`
+    : "⚠️ " + (sh.warning || "") + ((sh.server_messages||[]).length ? "  — Message de PumpPortal : " + sh.server_messages.slice(-1)[0] : "");
+  const t = $("#toggle");
+  t.textContent = s.running ? "■ Arrêter" : "▶ Démarrer";
+  t.className = "hbtn " + (s.running ? "danger" : "primary");
+
+  const c = s.capital;
+  $("#tEquity").textContent = money(c.equity);
+  $("#tDay").innerHTML = `<span class="${cls(c.day_pct)}">${sign(c.day_pct,2)} %</span>`;
+  $("#tReal").innerHTML = `<span class="${cls(c.realized)}">${smoney(c.realized,3)}</span>`;
+  $("#tClosed").textContent = c.closed;
+  $("#tWin").textContent = c.winrate == null ? "–" : fr(c.winrate,0) + " %";
+  $("#tSol").textContent = s.sol_usd ? "$" + fr(s.sol_usd, 2) : "–";
+  $("#curTag").textContent = usdOk() ? "$ USD" : "◎ SOL";
+  $("#counters").innerHTML = Object.entries(s.counters).map(([k,v]) => `<span>${esc(k)} <b>${v}</b></span>`).join("");
+  $("#equity").textContent = money(c.equity);
+  $("#cash").textContent = `disponible ${money(c.cash)}`;
+  $("#day").innerHTML = `<span class="${cls(c.day_pct)}">${sign(c.day_pct,2)} %</span>`;
+  $("#daysol").textContent = smoney(c.day_sol) + " · voir le calendrier";
+  if (s.capital.closed !== lastClosed) { lastClosed = s.capital.closed; loadWin(); }   // un trade vient de se fermer
+  renderPositions(s.positions);
+
+  const ws = s.watching.filter(w => srcOk(w.source));
+  const fresh = ws.filter(w => w.phase !== "observation"), obs = ws.filter(w => w.phase === "observation");
+  $("#newCount").textContent = `${fresh.length}` + (s.checking_x ? ` · ${s.checking_x} lecture du tweet` : "");
+  $("#wcount").textContent = obs.length;
+  const idle = s.running ? (s.positions.length ? "Le bot gère sa position : il ne regarde pas d'autres tokens." : "En attente de nouveaux tokens…") : "Bot arrêté.";
+  patchCards($("#colNew"), fresh.map(w => watchCard(w, s)), idle);
+  patchCards($("#watching"), obs.map(w => watchCard(w, s)), s.running && !s.positions.length ? "Aucun token en observation." : idle);
+  $("#pipeline").innerHTML = Object.entries(s.counters).map(([k,v]) => `<span>${esc(k)} <b>${v}</b></span>`).join("");
+
+  const showScr = $("#showScreened").checked;
+  const decs = (searchResults !== null ? searchResults
+    : showScr ? [...s.decisions, ...s.screened].sort((a,b) => b.time.localeCompare(a.time)) : s.decisions).filter(d => srcOk(d.source));
+  patchCards($("#decisions"), decs.slice(0, 80).map(decisionCard),
+    searchResults !== null ? "Aucun token ne correspond à ta recherche." : "Aucune décision pour l'instant.");
+
+  $("#trades").innerHTML = s.trades.length ? s.trades.map(r => {
+    const pnl = num(r.pnl_sol), isBuy = r.action==="ACHAT";
+    return `<tr><td class="muted" style="font:12px var(--mono)">${esc(r.date)}</td>
+      <td><span class="tag ${isBuy?"buy":"rej"}">${esc(r.action)}</span></td>
+      <td>${tok(r.mint, r.symbol)}</td><td class="reason">${esc(r.raison)}</td>
+      <td class="n">${mcapCell(r, isBuy)}</td>
+      <td class="n">${money(num(r.sol))}</td><td class="n">${r.multiple ? "x"+fr(num(r.multiple),2) : ""}</td>
+      <td class="n ${cls(pnl)}">${isBuy ? "" : smoney(pnl)}</td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="empty">Aucun trade pour l'instant.</td></tr>`;
+
+  const lg = $("#log"), atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 30;
+  lg.textContent = s.log.join("\n");
+  if (atBottom) lg.scrollTop = lg.scrollHeight;
+}
+
+let refreshing = false;
+async function refresh(){
+  if (refreshing) return;              // jamais deux rafraîchissements en même temps (évite l'embouteillage)
+  refreshing = true;
+  try {
+    const s = await fetchJson("/api/state", 5000);
+    if (!s) throw new Error("pas de réponse");
+    render(s);
+  } catch(e){ $("#status").textContent = "⚠️ Le bot ne répond pas (fenêtre du bot fermée ?)"; $("#dot").className = "dot"; }
+  finally { refreshing = false; }
+}
+setInterval(refresh, 750); refresh();      // plus d'une mise à jour par seconde
+
+/* ---------- réglages ---------- */
+let schema = null, values = null, editing = null, profInfo = null;
+async function loadSettings(n){
+  const [code, data] = await api("/api/config" + (n ? "?profile=" + n : (editing ? "?profile=" + editing : "")));
+  if (code !== 200) return;
+  schema = data.schema; values = data.values; editing = data.editing; profInfo = data.profiles;
+  buildProfiles(); buildForm(); $("#msg").textContent = "";
+}
+function buildProfiles(){
+  const p = profInfo;
+  $("#profiles").innerHTML = p.profiles.map(x => `<button data-p="${x.n}" class="${x.n===editing?"editing":""}">${esc(x.name)}${x.n===p.active?'<span class="star" title="profil actif">●</span>':""}${x.dark?'<span class="dk" title="mode Dark activé">☠</span>':""}${x.snipe?'<span title="mode Snipe" style="margin-left:4px">⚡</span>':""}${x.paper_only?'<span title="réservé à la simulation" style="margin-left:4px">🔒</span>':""}</button>`).join("");
+  document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => loadSettings(+b.dataset.p));
+  const cur = p.profiles[editing-1];
+  $("#profName").value = cur.name;
+  $("#activateBtn").disabled = editing === p.active;
+  $("#activateBtn").textContent = editing === p.active ? "Profil actif" : "Utiliser ce profil";
+  $("#copyFrom").innerHTML = p.profiles.filter(x => x.n !== editing).map(x => `<option value="${x.n}">depuis « ${esc(x.name)} »</option>`).join("");
+  $("#profHint").textContent = editing === p.active
+    ? `Tu modifies le profil actif « ${cur.name} » : les changements s'appliquent dès l'enregistrement.`
+    : `Tu modifies « ${cur.name} », qui n'est pas actif : ses réglages sont enregistrés, et ils serviront quand tu l'activeras.`;
+}
+$("#renameBtn").onclick = async () => {
+  const [code, res] = await api("/api/profile/rename", {profile: editing, name: $("#profName").value});
+  if (code !== 200) { $("#msg").className = "msg err"; $("#msg").textContent = res.errors.join("\n"); return; }
+  loadSettings(editing); refresh();
+};
+$("#activateBtn").onclick = async () => { await api("/api/profile/activate", {profile: editing}); loadSettings(editing); setTimeout(refresh, 400); };
+let armedCopy = false;
+$("#copyBtn").onclick = async () => {
+  const b = $("#copyBtn");
+  if (!armedCopy) { armedCopy = true; b.classList.add("armed"); b.textContent = "Confirmer : remplacer ce profil ?";
+    setTimeout(() => { armedCopy = false; b.classList.remove("armed"); b.textContent = "Copier les réglages"; }, 5000); return; }
+  armedCopy = false; b.classList.remove("armed"); b.textContent = "Copier les réglages";
+  await api("/api/profile/copy", {from: +$("#copyFrom").value, to: editing});
+  loadSettings(editing);
+};
+$("#profileSel").onchange = async e => {
+  await api("/api/profile/activate", {profile: +e.target.value});
+  setTimeout(refresh, 400);
+  if (!$("#tab-settings").classList.contains("hidden")) loadSettings(+e.target.value);
+};
+function inputFor(sec, f, v){
+  const id = `f_${sec}_${f.key}`;
+  if (f.kind==="bool") return `<label class="switch"><input type="checkbox" id="${id}" ${v?"checked":""}><span></span></label>`;
+  if (f.kind==="choice") return `<select id="${id}">${f.options.map(([val,lab]) => `<option value="${val}" ${val===v?"selected":""}>${esc(lab)}</option>`).join("")}</select>`;
+  if (f.kind==="list") return `<textarea id="${id}" placeholder="une valeur par ligne">${esc((v||[]).join("\n"))}</textarea>`;
+  if (f.kind==="int" || f.kind==="float") {
+    const step = f.step ?? (f.kind==="int" ? 1 : "any");
+    return `<div class="inp"><input type="number" id="${id}" value="${v}" step="${step}" ${f.min!=null?`min="${f.min}"`:""} ${f.max!=null?`max="${f.max}"`:""}><span class="unit">${esc(f.unit)}</span></div>`;
+  }
+  return `<input type="text" id="${id}" value="${esc(v)}">`;
+}
+function buildForm(){
+  const hasEss = s => s.fields.some(f => f.essential);
+  const link = s => `<a href="#sec-${s.key}" data-sec="${s.key}" class="${s.key==="dark"?"dk":""} ${hasEss(s)?"":"noess"}">${esc(s.title)}</a>`;
+  $("#toc").innerHTML = `<h3>Sommaire</h3>`
+    + `<div class="grp">Commun à tous les profils</div>` + schema.filter(s => s.scope==="global").map(link).join("")
+    + `<div class="grp">Profil « ${esc(profInfo.profiles[editing-1].name)} »</div>` + schema.filter(s => s.scope!=="global").map(link).join("");
+  document.querySelectorAll("#toc a").forEach(a => a.onclick = e => {
+    e.preventDefault(); document.getElementById("sec-" + a.dataset.sec).scrollIntoView({behavior: "smooth", block: "start"});
+  });
+  $("#form").innerHTML = schema.map(s => `<div class="card section ${s.key==="dark"?"darksec":""} ${hasEss(s)?"":"noess"}" id="sec-${s.key}">
+    <h2>${esc(s.title)}${s.scope==="global"?'<span class="scope">commun à tous les profils</span>':""}</h2><p class="d">${esc(s.description)}</p>
+    ${s.fields.map(f => `<div class="field ${f.advanced?"adv":""} ${f.essential?"ess":""}">
+      <label for="f_${s.key}_${f.key}">${esc(f.label)}${f.help?`<small>${esc(f.help)}</small>`:""}</label>
+      ${inputFor(s.key, f, values[s.key][f.key])}</div>`).join("")}
+  </div>`).join("");
+}
+function readForm(){
+  const out = {};
+  for (const s of schema) { out[s.key] = {};
+    for (const f of s.fields) {
+      const el = $(`#f_${s.key}_${f.key}`);
+      out[s.key][f.key] = f.kind==="bool" ? el.checked : f.kind==="list" ? el.value : (f.kind==="int"||f.kind==="float") ? el.value : el.value;
+    }
+  }
+  return out;
+}
+window.addEventListener("scroll", () => {
+  if ($("#tab-settings").classList.contains("hidden")) return;
+  let cur = null;
+  document.querySelectorAll("#form .section").forEach(sec => { if (sec.getBoundingClientRect().top < 140) cur = sec.id; });
+  document.querySelectorAll("#toc a").forEach(a => a.classList.toggle("cur", "sec-" + a.dataset.sec === cur));
+}, {passive: true});
+function setView(v){
+  let saved = v;
+  try { if (!v) saved = localStorage.getItem("memebot-view") || "simple"; localStorage.setItem("memebot-view", saved); } catch(e) { saved = v || "simple"; }
+  const root = $("#settingsRoot");
+  root.classList.toggle("simple", saved === "simple");
+  root.classList.toggle("show-adv", saved === "adv");
+  document.querySelectorAll("#viewsw button").forEach(b => b.classList.toggle("on", b.dataset.view === saved));
+  $("#viewHint").textContent = saved === "simple" ? "Seuls les réglages les plus importants sont affichés."
+    : saved === "all" ? "Tous les réglages (sauf les paramètres techniques)." : "Tous les réglages, y compris les paramètres techniques.";
+}
+document.querySelectorAll("#viewsw button").forEach(b => b.onclick = () => setView(b.dataset.view));
+setView();
+$("#revert").onclick = loadSettings;
+$("#save").onclick = async () => {
+  const [code, res] = await api("/api/config", {values: readForm(), profile: editing});
+  const m = $("#msg");
+  if (code !== 200) { m.className = "msg err"; m.textContent = "Paramètres non enregistrés :\n" + res.errors.join("\n"); return; }
+  m.className = "msg ok";
+  m.textContent = (res.applied ? "✔ Réglages enregistrés et appliqués." : "✔ Réglages du profil enregistrés (il n'est pas actif).")
+    + (res.restart_required.length ? " Relance le bot pour appliquer : " + res.restart_required.join(", ") : "");
+  setTimeout(() => { loadSettings(editing); refresh(); }, 600);
+};
+let armedReset = false;
+$("#reset").onclick = async () => {
+  const b = $("#reset");
+  if (!armedReset) { armedReset = true; b.classList.add("armed"); b.textContent = "Confirmer : tout effacer ?";
+    setTimeout(() => { armedReset = false; b.classList.remove("armed"); b.textContent = "Réinitialiser la simulation"; }, 5000); return; }
+  armedReset = false; b.classList.remove("armed"); b.textContent = "Réinitialiser la simulation";
+  await api("/api/reset", {});
+  $("#msg").className = "msg ok"; $("#msg").textContent = "Simulation remise à zéro (impossible si une position est ouverte ou en mode réel).";
+};
+</script>
+</body>
+</html>

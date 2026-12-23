@@ -1,0 +1,171 @@
+# Profil 5 — claude — modifiables depuis l'interface (http://localhost:8787)
+# ou directement ici (relance le bot ensuite).
+
+# ===== Sources de tokens — Quels tokens le bot surveille.
+sources:
+  bonding_curve: true   # Tokens sur la bonding curve pump.fun
+  migrated: true   # Tokens qui viennent de migrer
+  trade_feed: blockchain   # Source des achats/ventes — blockchain | pumpportal
+  max_watching: 40   # Tokens observés en même temps max
+
+# ===== Pré-filtres (avant observation) — Contrôles faits dans les premières secondes d'un token de la bonding curve. Un token qui échoue est écarté d'office, sans être observé. Bundlers et insiders sont détectés sur la blockchain : un RPC privé (Helius) est conseillé.
+prefilter:
+  exclude_mayhem: true   # Ignorer les coins en Mayhem mode
+  max_dev_initial_buy_pct: 20.0   # Achat initial du créateur max (%)
+  x_link_filter: x   # Lien X / Twitter obligatoire — tweet | x | aucun
+  reject_if_metadata_unavailable: true   # Écarter si les infos du token sont illisibles
+  prescreen_delay_sec: 8.0   # Délai avant la pré-analyse (s)
+  min_buys_before_prescreen: 3   # Achats minimum avant la pré-analyse
+  max_bundle_pct: 10.0   # Bundlers max (%)
+  max_bundle_wallets: 3   # Nombre de portefeuilles bundlers max
+  max_early_snipe_pct: 25.0   # Snipers max (%)
+  snipe_window_sec: 3.0   # Fenêtre « snipers » (s)
+  max_insider_pct: 20.0   # Insiders max (%)
+  fresh_wallet_max_txs: 5   # Portefeuille « neuf » = au plus (transactions)
+  insider_check_wallets: 8   # Premiers acheteurs vérifiés
+  reject_if_unverifiable: true   # Écarter si la vérification est impossible
+
+# ===== Analyse — bonding curve — Critères pour acheter un token encore sur la bonding curve.
+bonding:
+  observe_sec: 20   # Durée d'observation avant décision (s)
+  max_watch_sec: 90   # Durée max de surveillance (s)
+  min_unique_buyers: 10   # Acheteurs différents minimum
+  min_buys: 15   # Nombre d'achats minimum
+  min_volume_sol: 3.0   # Volume minimum (SOL)
+  min_buy_sell_ratio: 1.2   # Ratio achats / ventes minimum
+  min_mcap_usd: 5000.0   # Market cap minimum ($)
+  max_mcap_usd: 20000.0   # Market cap maximum ($)
+  max_stale_sec: 15   # Abandonner un coin mort au bout de (s)
+  max_idle_sec: 15   # Abandonner si aucun trade pendant (s)
+  reject_if_dev_sells: true   # Rejeter si le créateur vend pendant l'observation
+  max_top10_pct: 40.0   # Top 10 portefeuilles max (%)
+  max_single_wallet_pct: 10.0   # Plus gros portefeuille max (%)
+  min_recent_change_pct: -10.0   # Variation min sur les 30 dernières secondes (%)
+  require_socials: false   # Exiger un site / Twitter / Telegram
+
+# ===== Analyse — tokens migrés — Critères pour acheter un token qui vient de quitter la bonding curve.
+migrated:
+  observe_sec: 45   # Durée d'observation avant décision (s)
+  max_watch_sec: 240   # Durée max de surveillance (s)
+  min_liquidity_usd: 5000.0   # Liquidité minimum ($)
+  min_mcap_usd: 15000.0   # Market cap minimum ($)
+  max_mcap_usd: 5000000.0   # Market cap maximum ($)
+  min_buys: 20   # Achats minimum depuis la migration
+  min_buy_sell_ratio: 1.1   # Ratio achats / ventes minimum
+  min_holders: 100   # Holders minimum
+  max_top10_pct: 35.0   # Top 10 holders max (hors pool) (%)
+  max_creator_pct: 5.0   # Part du créateur max (%)
+  max_insider_pct: 15.0   # Insiders max (détectés par RugCheck) (%)
+  min_lp_locked_pct: 90.0   # Liquidité verrouillée/brûlée minimum (%)
+  max_rugcheck_score: 60.0   # Score de risque RugCheck max
+  max_roundtrip_loss_pct: 6.0   # Coût max d'un aller-retour simulé (%)
+
+# ===== Sécurité commune — Contrôles on-chain appliqués à tous les tokens.
+safety:
+  require_mint_authority_revoked: true   # Exiger mint authority révoquée
+  require_freeze_authority_revoked: true   # Exiger freeze authority révoquée
+  reject_dangerous_token2022: true   # Rejeter les extensions Token-2022 dangereuses
+  creator_blacklist: []   # Créateurs bannis
+  check_linked_wallets: true   # Repérer les portefeuilles liés (paquet découpé)
+  max_linked_pct: 15.0   # Part max d'un groupe de portefeuilles liés (%)
+
+# ===== Mise et positions — Combien le bot mise et combien de positions à la fois.
+position:
+  trade_size_sol: 0.1   # Mise par trade (SOL)
+  migrated_size_pct: 50.0   # Mise sur les tokens migrés (%)
+  max_open_positions: 1   # Positions simultanées max
+  scan_while_in_position: false   # Continuer à chercher pendant une position
+  slippage_pct: 8.0   # Slippage max toléré (%)
+  max_price_impact_pct: 3.0   # Impact prix max (tokens migrés) (%)
+
+# ===== Sorties — Quand le bot vend.
+exit:
+  take_profit_multiple: 1.5   # Objectif de prise de profit (x)
+  take_profit_mode: mise   # À l'objectif, vendre… — mise | pourcentage | tout
+  take_profit_sell_pct: 67.0   # Pourcentage vendu (si « pourcentage fixe ») (%)
+  trailing_stop_pct: 25.0   # Trailing stop sur le reste (%)
+  ladder_levels: ['5', '10']   # Paliers de vente (x le prix d'achat)
+  ladder_sell_pct: 25.0   # …part vendue à chaque palier (%)
+  trailing_tight_after_x: 4.0   # Resserrer le trailing au-delà de (x) (x)
+  trailing_tight_pct: 25.0   # …trailing resserré (%)
+  stop_loss_pct: 35.0   # Perte max sur la mise (%)
+  dev_sell_exit: true   # Sortir si le créateur vend
+  dev_sell_exit_min_pct: 10.0   # …s'il vend au moins (%)
+  dev_sell_exit_min_supply_pct: 3.0   # …et si ce qu'il vend pèse au moins (% de l'offre)
+  big_holder_exit: true   # Sortir si un gros holder vend
+  big_holder_min_supply_pct: 3.0   # Gros holder = détient au moins (% de l'offre)
+  big_holder_sell_pct: 75.0   # …et vend au moins (%)
+  liquidity_drop_exit: true   # Sortir si la liquidité chute
+  liquidity_drop_pct: 30.0   # Chute de liquidité déclenchante (%)
+  stall_exit: true   # Sortir si le coin se fige (élan perdu)
+  stall_window_sec: 60.0   # …élan mesuré sur (s)
+  stall_grace_sec: 45.0   # …pas avant (s)
+  stall_min_new_buyers: 1   # …nouveaux acheteurs minimum pour garder
+  no_takeoff_exit: true   # Sortir si le token ne décolle pas
+  no_takeoff_minutes: 0.5   # …au bout de (min)
+  no_takeoff_min_multiple: 1.1   # …s'il n'a pas atteint (x)
+  max_hold_minutes: 240.0   # Durée max d'une position (min)
+
+# ===== Gestion du risque — Garde-fous globaux.
+risk:
+  paper_only: true   # Profil réservé à la simulation
+  max_daily_loss_pct: 50.0   # Perte max par jour (%)
+  max_consecutive_losses: 4   # Pertes d'affilée avant pause
+  pause_after_losses_min: 30.0   # Durée de la pause (min)
+  sol_reserve: 0.05   # Réserve de SOL jamais utilisée (SOL)
+  timezone: Europe/Paris   # Fuseau horaire
+
+# ===== Mode Snipe ⚡ — Achat dans les toutes premières secondes d'un token de la bonding curve, sans observation. Le bot ne garde que les signaux disponibles tout de suite (tweet, part du créateur, bundlers du bloc de création, premiers acheteurs). Les sorties (stop, créateur qui vend, « ne décolle pas ») limitent ensuite les dégâts.
+snipe:
+  enabled: false   # Activer le mode Snipe
+  decision_sec: 2.0   # Décision au bout de (s)
+  max_decision_sec: 8.0   # Abandon si pas de décision au bout de (s)
+  tweet_timeout_sec: 6.0   # Temps max pour lire le tweet (s)
+  min_first_buys: 1   # Acheteurs minimum (hors créateur)
+  max_entry_mcap_usd: 7000.0   # Market cap max à l'entrée ($)
+  check_bundles: true   # Vérifier les bundlers du bloc de création
+  no_takeoff_minutes: 3.0   # Sortir si ça ne décolle pas au bout de (min)
+  paper_latency_pct: 5.0   # Pénalité de latence (simulation) (%)
+
+# ===== Décideur IA 🤖 — À 20 s d'âge, l'IA estime pour chaque coin de la bonding curve le résultat net (frais compris) de trois façons de sortir (rapide, standard, coureur) et achète seulement si la meilleure est assez bonne. Elle remplace les seuils de l'observation (acheteurs, volume, ratio, market cap…), pas les contrôles de sécurité ni les garde-fous (mise, stop, perte max du jour). Simulation seulement : jamais en mode réel. Tant qu'aucune marge n'est rentable sur les jours passés, elle « explore » : elle achète ses 10 % de coins les mieux classés.
+ai:
+  enabled: true   # Laisser l'IA décider (simulation)
+
+# ===== Mode Dark ⚠️ — Mode à très haut risque. Quand il est activé, ces réglages remplacent ceux du profil.
+dark:
+  enabled: false   # Activer le mode Dark
+  prefilter__x_link_filter: aucun   # Pré-filtres (avant observation) › Lien X / Twitter obligatoire — tweet | x | aucun
+  prefilter__max_dev_initial_buy_pct: 25.0   # Pré-filtres (avant observation) › Achat initial du créateur max (%)
+  prefilter__min_buys_before_prescreen: 1   # Pré-filtres (avant observation) › Achats minimum avant la pré-analyse
+  prefilter__max_bundle_pct: 35.0   # Pré-filtres (avant observation) › Bundlers max (%)
+  prefilter__max_bundle_wallets: 10   # Pré-filtres (avant observation) › Nombre de portefeuilles bundlers max
+  prefilter__max_early_snipe_pct: 60.0   # Pré-filtres (avant observation) › Snipers max (%)
+  prefilter__max_insider_pct: 45.0   # Pré-filtres (avant observation) › Insiders max (%)
+  prefilter__reject_if_unverifiable: false   # Pré-filtres (avant observation) › Écarter si la vérification est impossible
+  bonding__observe_sec: 10   # Analyse — bonding curve › Durée d'observation avant décision (s)
+  bonding__max_watch_sec: 60   # Analyse — bonding curve › Durée max de surveillance (s)
+  bonding__min_unique_buyers: 5   # Analyse — bonding curve › Acheteurs différents minimum
+  bonding__min_buys: 6   # Analyse — bonding curve › Nombre d'achats minimum
+  bonding__min_volume_sol: 1.0   # Analyse — bonding curve › Volume minimum (SOL)
+  bonding__min_buy_sell_ratio: 1.0   # Analyse — bonding curve › Ratio achats / ventes minimum
+  bonding__min_mcap_usd: 2000.0   # Analyse — bonding curve › Market cap minimum ($)
+  bonding__max_mcap_usd: 25000.0   # Analyse — bonding curve › Market cap maximum ($)
+  bonding__max_idle_sec: 20   # Analyse — bonding curve › Abandonner si aucun trade pendant (s)
+  bonding__reject_if_dev_sells: false   # Analyse — bonding curve › Rejeter si le créateur vend pendant l'observation
+  bonding__max_top10_pct: 70.0   # Analyse — bonding curve › Top 10 portefeuilles max (%)
+  bonding__max_single_wallet_pct: 25.0   # Analyse — bonding curve › Plus gros portefeuille max (%)
+  bonding__min_recent_change_pct: -30.0   # Analyse — bonding curve › Variation min sur les 30 dernières secondes (%)
+  migrated__observe_sec: 15   # Analyse — tokens migrés › Durée d'observation avant décision (s)
+  migrated__min_liquidity_usd: 4000.0   # Analyse — tokens migrés › Liquidité minimum ($)
+  migrated__min_mcap_usd: 8000.0   # Analyse — tokens migrés › Market cap minimum ($)
+  migrated__min_holders: 30   # Analyse — tokens migrés › Holders minimum
+  migrated__max_top10_pct: 60.0   # Analyse — tokens migrés › Top 10 holders max (hors pool) (%)
+  migrated__max_rugcheck_score: 85.0   # Analyse — tokens migrés › Score de risque RugCheck max
+  position__slippage_pct: 15.0   # Mise et positions › Slippage max toléré (%)
+  exit__take_profit_multiple: 2.0   # Sorties › Objectif de prise de profit (x)
+  exit__stop_loss_pct: 50.0   # Sorties › Perte max sur la mise (%)
+  exit__trailing_stop_pct: 40.0   # Sorties › Trailing stop sur le reste (%)
+  exit__dev_sell_exit_min_pct: 30.0   # Sorties › …s'il vend au moins (%)
+  exit__no_takeoff_minutes: 5.0   # Sorties › …au bout de (min)
+  risk__max_daily_loss_pct: 30.0   # Gestion du risque › Perte max par jour (%)
+  risk__max_consecutive_losses: 8   # Gestion du risque › Pertes d'affilée avant pause
