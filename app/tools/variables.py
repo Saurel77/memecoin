@@ -609,6 +609,47 @@ CREATOR_SINGLE = [
 ]
 
 
+def tweet_repeat_extra():
+    """Répétition du tweet (bot/tweets.py) pour les coins vus en direct, recalculée comme au moment de la décision
+    (coins créés avant, issues connues avant la décision) à partir du lien X des décisions passées."""
+    from bot import tweets as TW
+    idx = TW.build_index(DATA)
+    meta: dict[str, tuple] = {}
+    try:
+        with open(DATA / "decisions.jsonl", encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    d = json.loads(line)
+                    if d["mint"] in meta:
+                        continue
+                    link = d.get("x_link") or (d.get("details") or {}).get("Lien X") or ""
+                    meta[d["mint"]] = (_ts(d["date"]) - float(d.get("age") or 0), TW.parse_link(link),
+                                       d.get("name") or "", d.get("symbol") or "")
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        pass
+
+    def fn(r, age):
+        if "tw_type" in ((r.get("snapshots") or {}).get(str(age)) or {}):
+            return {}                                     # mesuré en direct (2026.12.23-2) : on le garde
+        m = meta.get(r["mint"])
+        if m is None:
+            return None
+        created, info, name, sym = m
+        tt = TW.tweet_time((info or {}).get("id")) if (info or {}).get("type") == "tweet" else None
+        return {"tw_type": (info or {}).get("type", "aucun"),
+                **({"tw_age_min": round((created - tt) / 60, 1)} if tt else {}),
+                **idx.features(r["mint"], created, created + 1.0 + age, info, name, sym)}
+    return fn
+
+
+def tweet_read_extra(r, age):
+    """Variables lues chez FxTwitter : présentes dans la photo du coin depuis 2026.12.23-2."""
+    snap = (r.get("snapshots") or {}).get(str(age)) or {}
+    return {} if "tw_type" in snap else None
+
+
 def neufs_single_extra(rows, live_rows):
     _used, by = neufs_data(rows, live_rows)
 
@@ -679,6 +720,14 @@ def main():
             _u, src = union_rows(rows, live)
             report[fam] = test_singles(used, src, cfg, neufs_single_extra(rows, live), decider.FRESH_FEATURES)
             show_singles("Point 3. portefeuilles neufs (une variable à la fois)", report[fam])
+        elif fam in ("tweet_repetition", "tweet"):   # 2026.12.23-2 : tweet rattaché au coin (bot/tweets.py)
+            used, src = union_rows(rows, load_live_rows())
+            if fam == "tweet_repetition":
+                report[fam] = test_singles(used, src, cfg, tweet_repeat_extra(), decider.TWEET_REPEAT_FEATURES)
+                show_singles("Tweet : répétition (une variable à la fois)", report[fam])
+            else:
+                report[fam] = test_singles(used, src, cfg, tweet_read_extra, decider.TWEET_READ_FEATURES)
+                show_singles("Tweet : lecture FxTwitter (une variable à la fois)", report[fam])
         elif fam == "deroule":
             report[fam] = test_family(rows, cfg, deroule_extra, DEROULE_FEATURES)
             show("2. déroulé jusqu'à la décision", report[fam])

@@ -43,6 +43,12 @@ SEEN_TTL = 24 * 3600
 # du limiteur 1 req/s jusqu'à 1 s, arrivée dans un bloc 2 à 4 slots de 0,21 s). Pendant un rug, le pool chute encore.
 URGENT_EXIT_KINDS = frozenset({"stop", "trailing", "dev", "holder", "liquidity"})
 PAPER_SALE_DELAY_SEC = 1.5
+# Depuis 2026.12.23-1 : toutes les ventes automatiques (objectif, paliers, « ne décolle pas »…) et aussi celles des
+# coins de la courbe, pas seulement les urgences des migrés. Une vraie vente sur la courbe passe aussi par une
+# transaction (ordre PumpPortal + 2 à 4 blocs) ; mesuré le 08/12 sur 258 coins (tools/glissement.py) : après une
+# baisse, une vente 2 s plus tard perd 0,56 % de plus en moyenne et jusqu'à 5,7 % une fois sur dix. Sur les achats de
+# l'IA, les stops réels finissaient à −44,6 % (stop à −35 %). La vente manuelle reste immédiate.
+NO_DELAY_KINDS = frozenset({"manual"})
 
 
 class Engine:
@@ -67,6 +73,7 @@ class Engine:
         self.decider = None                             # décideur IA par token (bot/decider.py), branché par main.py
         self.creator_watch = None                       # passé du créateur, signal fantôme (bot/creators.py)
         self.late_watch = None                          # achat à 20 s / 90 s / 3 min (bot/late.py)
+        self.tweets = None                              # tweet rattaché au coin, mode fantôme (bot/tweets.py)
         self._exit_cfgs: dict = {}                      # réglages de sortie par façon de sortir de l'IA (cache)
         self._score_cache: dict[str, tuple] = {}        # mint -> (horodatage, score, portefeuilles gagnants)
         self.mayhem_mints: dict[str, float] = {}       # coins lancés en Mayhem mode (pour écarter aussi leur migration)
@@ -212,6 +219,7 @@ class Engine:
             elif cmd == "sell":
                 pos = self.portfolio.positions.get(kw.get("mint"))
                 if pos:
+                    self._pending_sales.pop(pos.mint, None)
                     self.sell(pos, ExitDecision(1.0, "vente manuelle depuis l'interface", "manual"))
             elif cmd == "config":
                 was_dark = self.dark
@@ -620,6 +628,11 @@ class Engine:
             age = t.age_sec
             if self.fresh is not None and t.prescreen == "ok" and age < RAW_AGE:
                 self.fresh.request(self._first_buyers(t))
+            if self.tweets is not None:
+                try:
+                    self.tweets.tick(t.mint, age)      # 2e lecture du tweet vers 40 s (vitesse de l'engagement)
+                except Exception as exc:
+                    log.debug("tweet de %s : %s", t.symbol, exc)
             for a in SNAPSHOT_AGES:
                 if a in t.snaps or age < a:
                     continue
@@ -629,10 +642,19 @@ class Engine:
                 if t.tracked and self.outcomes is not None:
                     self.outcomes.attach(t.mint, snapshots={a: f},
                                          brut=self._raw_trades(t, a) if a == RAW_AGE else None,
-                                         chart=chart.from_token(t, a))
+                                         chart=chart.from_token(t, a), tweet=self._tweet_block(t))
         for mint, t in list(self._shadow.items()):
             if all(a in t.snaps for a in SNAPSHOT_AGES) or t.age_sec > max(SNAPSHOT_AGES) + 30:
                 self._end_shadow(mint)
+
+    def _tweet_block(self, t: TokenState) -> dict | None:
+        if self.tweets is None:
+            return None
+        try:
+            return self.tweets.block(t.mint)
+        except Exception as exc:
+            log.debug("tweet de %s : %s", t.symbol, exc)
+            return None
 
     @staticmethod
     def _raw_trades(t: TokenState, upto: float) -> dict:
@@ -875,6 +897,11 @@ class Engine:
             self._drop(t.mint)
             return False
         t.ai_exit, t.ai_mode = d["sortie"], d["mode"]
+        try:                                       # sortie exacte de ce trade, pour comparer réel et rejeu plus tard
+            from . import replay
+            f["ia"]["politique"] = replay.policy_from_cfg(self.exit_cfg_for(type("P", (), {"exit_name": d["sortie"]})()))
+        except Exception as exc:
+            log.debug("Politique de sortie non enregistrée : %s", exc)
         self._record_decision(t, "ACHAT", [reason], ev.details, features=f)
         if self.buy(t) and not self.cfg.position.scan_while_in_position:
             self._after_buy_cleanup()
@@ -1172,6 +1199,11 @@ class Engine:
                 continue
             t.social, t.social_link = "ok", res.link
             t.image = res.image or t.image
+            if self.tweets is not None and res.link and t.source == "bonding" and not t.migrated:
+                try:                                    # lecture du tweet en tâche de fond (mode fantôme)
+                    self.tweets.note(t.mint, res.link, t.name, t.symbol, t.created_at)
+                except Exception as exc:
+                    log.debug("tweet de %s : %s", t.symbol, exc)
             t.status, t.reasons = "pré-analyse", ["tweet ✓ · vérification des bundlers…" if res.kind == "tweet"
                                                   else "lien X ✓ · vérification des bundlers…"]
             if res.link:
@@ -1322,6 +1354,11 @@ class Engine:
                 f["createur_courbe"] = creator
                 self.creator_watch.note_launch(t.mint, creator, t.created_at)
                 f.update(self.creator_watch.features(creator, t.mint, t.created_at, time.time()))
+        if self.tweets is not None and t.source == "bonding" and not t.migrated:
+            try:                                        # mode fantôme : noté, jamais utilisé pour décider
+                f.update(self.tweets.features(t.mint, t.name, t.symbol))
+            except Exception as exc:
+                log.debug("variables du tweet illisibles pour %s : %s", t.symbol, exc)
         if self.fresh is not None and t.prescreen == "ok" and t.source == "bonding" and not t.migrated:
             from .fresh import measure
             first = self._first_buyers(t)
@@ -1371,7 +1408,8 @@ class Engine:
                 curve_key=t.bonding_curve_key, stop_pct=x.stop_loss_pct, tp_multiple=x.take_profit_multiple,
                 features=features if features is not None else self._features(t),
                 policy=policy_from_cfg(cfg, snipe), costs=costs_from_cfg(cfg, migrated, snipe),
-                snapshots={str(a): f for a, f in t.snaps.items()}, context=self.market.current()))
+                snapshots={str(a): f for a, f in t.snaps.items()}, context=self.market.current(),
+                tweet=self._tweet_block(t) or {}))
             if self.outcomes.has(t.mint):
                 t.tracked = True
                 self._start_fine(t)
@@ -1523,11 +1561,16 @@ class Engine:
         return liq
 
     def _delay_sale(self, pos: Position, t: TokenState | None, d: ExitDecision, now: float) -> bool:
-        """Simulation : vente d'urgence d'un token migré différée de PAPER_SALE_DELAY_SEC (temps d'une vraie
-        transaction), puis exécutée au prix du pool relu à ce moment-là (`_pending_sales_step`)."""
-        if self.executor.name != "paper" or d.kind not in URGENT_EXIT_KINDS or t is None or not t.migrated \
-                or not t.pair_address or t.pair_address in self._amm_bad \
-                or not hasattr(self.analyzer.rpc, "get_amm_reserves"):
+        """Simulation : vente automatique différée de PAPER_SALE_DELAY_SEC (temps d'une vraie transaction), puis
+        exécutée au prix relu à ce moment-là (`_pending_sales_step`) : pool PumpSwap pour un migré, bonding curve
+        sinon."""
+        if self.executor.name != "paper" or d.kind in NO_DELAY_KINDS or t is None:
+            return False
+        if t.migrated:
+            if not t.pair_address or t.pair_address in self._amm_bad \
+                    or not hasattr(self.analyzer.rpc, "get_amm_reserves"):
+                return False
+        elif not t.bonding_curve_key or not hasattr(self.analyzer.rpc, "get_curve_reserves"):
             return False
         self._pending_sales[pos.mint] = (d, now + PAPER_SALE_DELAY_SEC)
         log.info("⏳ Vente de %s décidée (%s) : exécutée dans %.1f s, délai d'une vraie transaction",
@@ -1549,6 +1592,9 @@ class Engine:
         souvent encore chuté entre-temps (12/12/2026 : 13 ventes sur 63 optimistes de plus de 5 %, surtout des stops,
         PANIK vendu x0,50 alors que le pool réel donnait ≈ 1/7 de ce prix). Une baisse est acceptée telle quelle ; une
         hausse de plus de x3 vient d'un mauvais pool : ignorée, comme dans `_refresh_amm_positions`."""
+        if t is not None and not t.migrated and t.bonding_curve_key:
+            self._refresh_curve(t)                 # courbe relue au moment où la vente arriverait (1 crédit)
+            return
         if t is None or not t.migrated or not t.pair_address or t.pair_address in self._amm_bad \
                 or not hasattr(self.analyzer.rpc, "get_amm_reserves"):
             return
@@ -1749,6 +1795,7 @@ class Engine:
             "version": getattr(self, "version", "?"),
             "creator_shadow": self.creator_watch.status() if self.creator_watch is not None else None,
             "late_buy": self.late_watch.status() if self.late_watch is not None else None,
+            "tweets": self.tweets.status() if self.tweets is not None else None,
             "buy_block": blk[0] if blk and self.running else "",
             "perf": {"ram_mb": round(self._rss[1]) if self._rss[1] else None, "step_ms": round(self._step_ms, 1),
                      "tokens": len(self.tokens)},

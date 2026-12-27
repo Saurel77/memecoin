@@ -47,7 +47,8 @@ EXPLORE_TOP = 0.10                # exploration : part des coins les mieux class
 # Sur ses 40 premiers achats : prévu −4,8 %, rejoué −9,7 %, réel −13,9 % en moyenne. Le rejeu est donc un peu trop
 # beau ; dès qu'il y a assez de trades comparables, l'écart moyen (réel − rejoué) est retiré des résultats de
 # validation avant de choisir une marge. Seulement s'il est négatif : l'expérience ne peut que rendre l'IA plus prudente.
-EXPERIENCE_SINCE = "2026-12-09"   # coûts simulés corrigés le 08/12 au soir : trades d'avant pas comparables
+EXPERIENCE_SINCE = "2026-12-15"   # sans sortie enregistrée avec le trade : seulement les réglages de sortie actuels
+                                  # (profil « claude » changé le 14/12 ; coûts simulés corrigés le 08/12)
 EXPERIENCE_MIN = 30               # trades comparables minimum pour corriger
 EXPERIENCE_CAP = 15.0             # correction maximale (points)
 
@@ -108,6 +109,58 @@ FRESH_FEATURES = [
      else f["neufs_part_acheteurs"] / 100),
     ("neufs % de l'offre", lambda f: _log1p(f.get("neufs_part_offre")) if f.get("neufs_verifies") else None),
 ]
+
+
+def _rank(v):
+    return None if v is None else _log1p(v - 1)
+
+
+def _signed_log(v):
+    if v is None:
+        return None
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return math.copysign(math.log1p(abs(v)), v)
+
+
+def _flag(k):
+    return lambda f: None if not f.get("tw_lu") else float(bool(f.get(k)))
+
+
+# Variables candidates (2026.12.23-2) : tweet rattaché au coin (bot/tweets.py, collecte en mode fantôme). Pas dans
+# FEATURES sans preuve (tools/variables.py, familles « tweet_repetition » et « tweet »).
+# Répétition : calculable aussi pour les anciens coins (lien X des décisions passées).
+TWEET_REPEAT_FEATURES = [
+    ("tweet : rang du coin sur ce tweet", lambda f: _rank(f.get("tw_rang"))),
+    ("tweet : coins sur ce tweet dans l'heure", lambda f: _rank(f.get("tw_rang_1h"))),
+    ("tweet : âge du tweet à la création (min)", lambda f: _signed_log(f.get("tw_age_min"))),
+    ("tweet : coins précédents morts vite", lambda f: _log1p(f.get("tw_prec_morts")) if f.get("tw_rang") else None),
+    ("tweet : coins précédents x2 ou migrés", lambda f: _log1p(f.get("tw_prec_x2")) if f.get("tw_rang") else None),
+    ("auteur : coins sur ses tweets (7 j)", lambda f: _log1p(f.get("tw_auteur_coins_7j"))),
+    ("auteur : coins morts vite", lambda f: _log1p(f.get("tw_auteur_morts"))
+     if f.get("tw_auteur_coins_7j") is not None else None),
+    ("nom déjà lancé (24 h)", lambda f: _log1p(f.get("nom_relances_24h"))),
+    ("ticker déjà lancé (24 h)", lambda f: _log1p(f.get("ticker_relances_24h"))),
+]
+# Lecture du tweet (FxTwitter) : seulement les coins vus depuis 2026.12.23-2.
+TWEET_READ_FEATURES = [
+    ("tweet : likes", lambda f: _log1p(f.get("tw_likes")) if f.get("tw_lu") else None),
+    ("tweet : vues", lambda f: _log1p(f.get("tw_vues")) if f.get("tw_lu") else None),
+    ("tweet : engagement par minute", lambda f: _log1p(f.get("tw_engagement_min")) if f.get("tw_lu") else None),
+    ("tweet : gain de likes par minute", lambda f: _signed_log(f.get("tw_likes_gain_min"))),
+    ("auteur : abonnés", lambda f: _log1p(f.get("tw_auteur_abonnes")) if f.get("tw_lu") else None),
+    ("auteur : âge du compte (j)", lambda f: _log1p(f.get("tw_auteur_compte_jours")) if f.get("tw_lu") else None),
+    ("auteur certifié", _flag("tw_auteur_certifie")),
+    ("auteur = compte du coin", _flag("tw_auteur_nom_coin")),
+    ("nom ou ticker dans le tweet", _flag("tw_nom_dans_texte")),
+    ("vidéo ou photo", lambda f: None if not f.get("tw_lu") or "tw_media" not in f
+     else float(f.get("tw_media") in ("video", "photo"))),
+    ("tweet crypto (coin, $, pump…)", _flag("tw_crypto_dans_texte")),
+    ("liens externes", lambda f: _log1p(f.get("tw_liens_externes")) if f.get("tw_lu") else None),
+]
+TWEET_FEATURES = TWEET_REPEAT_FEATURES + TWEET_READ_FEATURES
 
 
 # ---------------------------------------------------------------------------- façons de sortir
@@ -401,10 +454,15 @@ def experience(rows: list[dict], journal: dict[str, dict], cfg) -> dict:
         t = journal.get(r.get("mint"))
         if r.get("decision") != "ACHAT" or not ia.get("buy") or not t or not t["ferme"]:
             continue
-        if t["date"][:10] < EXPERIENCE_SINCE or ia.get("sortie") not in pols or ia.get("esperance") is None:
+        pol = ia.get("politique")              # sortie exacte du trade (depuis 2026.12.23-1)
+        if pol is None:
+            if t["date"][:10] < EXPERIENCE_SINCE or ia.get("sortie") not in pols:
+                continue
+            pol = pols[ia["sortie"]]
+        if ia.get("esperance") is None:
             continue
         pts = aligned_points(r)
-        s = replay.simulate(pts, pols[ia["sortie"]], costs) if pts else None
+        s = replay.simulate(pts, pol, costs) if pts else None
         if s is None:
             continue
         prevu.append(float(ia["esperance"]))

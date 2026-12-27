@@ -57,6 +57,7 @@ class Pending:
     context: dict = field(default_factory=dict)     # contexte de marché au moment de la décision
     brut: dict = field(default_factory=dict)        # trades bruts des 45 premières secondes (2026.12.08-3)
     chart: dict = field(default_factory=dict)       # chart seconde par seconde depuis la création (bot/chart.py, 2026.12.13-1)
+    tweet: dict = field(default_factory=dict)       # tweet rattaché : texte, auteur, lectures (bot/tweets.py, 2026.12.23-2)
 
 
 def should_track(decision: str, reasons: list) -> bool:
@@ -219,7 +220,7 @@ class OutcomeTracker:
             self._save_pending()
 
     def attach(self, mint: str, snapshots: dict | None = None, fine_path: list | None = None,
-               brut: dict | None = None, chart: dict | None = None) -> bool:
+               brut: dict | None = None, chart: dict | None = None, tweet: dict | None = None) -> bool:
         """Complète un coin en attente de suivi (photo standard, trajectoire fine). False s'il n'est plus suivi."""
         with self.lock:
             keys = [k for k in self.pending if k.split("|", 1)[0] == mint]
@@ -233,6 +234,8 @@ class OutcomeTracker:
                     p.brut = brut
                 if chart and len(chart.get("s") or []) >= len((p.chart or {}).get("s") or []):
                     p.chart = chart
+                if tweet:
+                    p.tweet = tweet
             if keys:
                 self._save_pending()
             return bool(keys)
@@ -245,7 +248,7 @@ class OutcomeTracker:
     def _extra(p: Pending) -> dict:
         return {k: v for k, v in (("snapshots", p.snapshots), ("fine_path", p.fine_path), ("context", p.context),
                                   ("policy", p.policy), ("costs", p.costs), ("brut", p.brut),
-                                  ("chart", p.chart)) if v}
+                                  ("chart", p.chart), ("tweet", p.tweet)) if v}
 
     def discard(self, mint: str) -> bool:
         """Arrête le suivi d'un coin (ex. coin mort juste après son rejet). Il est noté « mort » : exclu de
