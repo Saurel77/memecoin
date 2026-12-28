@@ -138,6 +138,11 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   `outcomes.jsonl`. Réglage `analysis.tweets` (défaut dans `bot/config.py`). Candidates : `decider.TWEET_FEATURES`,
   hors `FEATURES` sans preuve ; essai : `tools\variables.py tweet_repetition` (anciens coins aussi) et `tweet`
   (coins lus en direct). Résultat du 23/12 (répétition, 2359 coins) : rien de prouvé.
+- `bot/trends.py` (2026.12.28-1, `TrendWatch`) : tendances (mots du nom / ticker) en mode fantôme, `tend_*` dans les
+  photos ; candidates `decider.TREND_FEATURES`.
+- `bot/signals.py` (`SignalWatch`) + `tools/signaux.py` : essai automatique des candidats à 300 / 600 / 1200 coins
+  mesurés ; proposé si prouvé deux fois de suite ; accepté par l'utilisateur → `decider.accepted_features`
+  (`data/signaux.json`). L'IA n'ajoute jamais un signal seule.
 - Réglages : `config.yaml` (communs) + `profils/profil-N.yaml` ; schéma dans `bot/config.py`.
 
 ## Appli Windows, mises à jour et synchronisation (depuis le 23/12/2026)

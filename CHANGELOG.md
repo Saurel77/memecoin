@@ -1,5 +1,19 @@
 # Journal des versions
 
+## 2026.12.28-1 — tendances du moment, réévaluation automatique des signaux, lecture des profils
+
+**Quoi.**
+- Tendances (observation seulement) : noms et tickers qui montent sur 1 h / 6 h / 24 h, nombre de comptes X
+  différents (« série » si un seul), issues des coins précédents connues avant la décision. Carte dans l'onglet Analyse.
+- Signaux à l'essai : tweet, répétition et tendances essayés à 300, 600, 1200 coins mesurés (hors premier jour), jours
+  jamais vus, résultat net, dans un processus à part. Proposé seulement si prouvé à deux paliers de suite ; l'IA ne
+  l'utilise qu'après un clic sur « Accepter » (`data/signaux.json`), retirable.
+- Profils X : nouvel essai sur l'ancienne adresse si la v2 répond « introuvable » ; un refus n'est plus pris pour un
+  compte absent ; le code de la réponse est gardé.
+
+**Pourquoi.** Soirée du 27/12 : 459 coins mesurés, 4,9 % de gagnants, trop peu pour une règle. 141 lectures de profil
+sur 180 répondaient « introuvable », y compris pour des comptes existants (cause pas encore confirmée).
+
 ## 2026.12.23-2 — collecte des tweets des coins (mode fantôme)
 
 **Quoi.** Pour chaque coin de la bonding curve rattaché à un lien X, le bot lit le tweet chez FxTwitter (gratuit, sans

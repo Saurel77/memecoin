@@ -73,6 +73,8 @@ class Engine:
         self.decider = None                             # décideur IA par token (bot/decider.py), branché par main.py
         self.creator_watch = None                       # passé du créateur, signal fantôme (bot/creators.py)
         self.late_watch = None                          # achat à 20 s / 90 s / 3 min (bot/late.py)
+        self.trends = None                              # tendances du moment, mode fantôme (bot/trends.py)
+        self.signals = None                             # réévaluation des signaux candidats (bot/signals.py)
         self.tweets = None                              # tweet rattaché au coin, mode fantôme (bot/tweets.py)
         self._exit_cfgs: dict = {}                      # réglages de sortie par façon de sortir de l'IA (cache)
         self._score_cache: dict[str, tuple] = {}        # mint -> (horodatage, score, portefeuilles gagnants)
@@ -1199,6 +1201,11 @@ class Engine:
                 continue
             t.social, t.social_link = "ok", res.link
             t.image = res.image or t.image
+            if self.trends is not None and t.source == "bonding" and not t.migrated:
+                try:
+                    self.trends.note(t.mint, t.name, t.symbol, res.link, t.created_at)
+                except Exception as exc:
+                    log.debug("tendance de %s : %s", t.symbol, exc)
             if self.tweets is not None and res.link and t.source == "bonding" and not t.migrated:
                 try:                                    # lecture du tweet en tâche de fond (mode fantôme)
                     self.tweets.note(t.mint, res.link, t.name, t.symbol, t.created_at)
@@ -1359,6 +1366,11 @@ class Engine:
                 f.update(self.tweets.features(t.mint, t.name, t.symbol))
             except Exception as exc:
                 log.debug("variables du tweet illisibles pour %s : %s", t.symbol, exc)
+        if self.trends is not None and t.source == "bonding" and not t.migrated:
+            try:                                        # mode fantôme : noté, jamais utilisé sans accord
+                f.update(self.trends.features(t.mint))
+            except Exception as exc:
+                log.debug("tendance illisible pour %s : %s", t.symbol, exc)
         if self.fresh is not None and t.prescreen == "ok" and t.source == "bonding" and not t.migrated:
             from .fresh import measure
             first = self._first_buyers(t)
@@ -1796,6 +1808,8 @@ class Engine:
             "creator_shadow": self.creator_watch.status() if self.creator_watch is not None else None,
             "late_buy": self.late_watch.status() if self.late_watch is not None else None,
             "tweets": self.tweets.status() if self.tweets is not None else None,
+            "trends": self.trends.report() if self.trends is not None else None,
+            "signals": self.signals.status() if self.signals is not None else None,
             "buy_block": blk[0] if blk and self.running else "",
             "perf": {"ram_mb": round(self._rss[1]) if self._rss[1] else None, "step_ms": round(self._step_ms, 1),
                      "tokens": len(self.tokens)},
