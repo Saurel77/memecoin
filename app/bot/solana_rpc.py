@@ -68,8 +68,31 @@ class SolanaRpc:
 
     def get_amm_reserves(self, pool: str) -> tuple[float, float] | None:
         """Réserves (SOL, tokens) du pool PumpSwap d'un token migré."""
+        vaults = self._pool_vaults(pool)
+        if vaults is None:
+            return None
+        res = self.call("getMultipleAccounts", [list(vaults[2:]), {"encoding": "base64", "commitment": "processed"}])
+        vals = (res or {}).get("value") or []
+        return self._reserves(vaults, vals)
+
+    def get_many_amm_reserves(self, pools: list[str]) -> dict[str, tuple[float, float]]:
+        """Réserves de plusieurs pools en un appel pour 50 (adresses des coffres gardées en mémoire)."""
+        known = [(p, v) for p, v in ((p, self._pool_vaults(p)) for p in pools) if v is not None]
+        out: dict[str, tuple[float, float]] = {}
+        for i in range(0, len(known), 50):
+            part = known[i:i + 50]
+            keys = [k for _p, v in part for k in v[2:]]
+            res = self.call("getMultipleAccounts", [keys, {"encoding": "base64", "commitment": "processed"}])
+            vals = (res or {}).get("value") or []
+            for j, (pool, vaults) in enumerate(part):
+                r = self._reserves(vaults, vals[2 * j:2 * j + 2])
+                if r:
+                    out[pool] = r
+        return out
+
+    def _pool_vaults(self, pool: str) -> tuple | None:
+        """(mint base, mint quote, coffre base, coffre quote) d'un pool PumpSwap."""
         import base64
-        import struct
         from .chainstream import b58encode
         cache = self.__dict__.setdefault("_amm_vaults", {})
         vaults = cache.get(pool)
@@ -84,9 +107,13 @@ class SolanaRpc:
             # Pool PumpSwap : discriminant(8) bump(1) index(2) creator(32) base_mint quote_mint lp_mint base_vault quote_vault
             vaults = (b58encode(raw[43:75]), b58encode(raw[75:107]), b58encode(raw[139:171]), b58encode(raw[171:203]))
             cache[pool] = vaults
-        base_mint, quote_mint, base_vault, quote_vault = vaults
-        res = self.call("getMultipleAccounts", [[base_vault, quote_vault], {"encoding": "base64", "commitment": "processed"}])
-        vals = (res or {}).get("value") or []
+        return vaults
+
+    @staticmethod
+    def _reserves(vaults: tuple, vals: list) -> tuple[float, float] | None:
+        import base64
+        import struct
+        base_mint, quote_mint = vaults[:2]
         if len(vals) != 2 or not all(vals):
             return None
         amounts = []

@@ -147,6 +147,9 @@ SCHEMA: list[S] = [
         F("require_socials", False, "Exiger un site / Twitter / Telegram", "Lit les métadonnées du token (plus lent)."),
     ]),
     S("migrated", "Analyse — tokens migrés", "Critères pour acheter un token qui vient de quitter la bonding curve.", [
+        F("observe_only", False, "Observer sans acheter",
+          "Activé = le bot analyse et suit toujours les coins migrés, mais n'en achète aucun. L'IA ne décide que sur la "
+          "bonding curve : ces achats-là viennent des critères fixes ci-dessous."),
         F("observe_sec", 45, "Durée d'observation avant décision", min=5, max=1800, unit="s"),
         F("max_watch_sec", 120, "Durée max de surveillance", min=10, max=7200, unit="s"),
         F("min_liquidity_usd", 8000.0, "Liquidité minimum", "En dessous, le token est rejeté immédiatement.",

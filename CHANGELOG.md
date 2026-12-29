@@ -1,5 +1,19 @@
 # Journal des versions
 
+## 2026.12.29-1 — coins migrés : vrai prix suivi, et réglage « observer sans acheter »
+
+**Quoi.**
+- Coins migrés : prix lu dans le pool toutes les ~5 s pendant 10 min (comme sur la bonding curve), et market cap de
+  référence du suivi = prix du pool au moment de la décision. Les deux trajectoires d'un même coin restent séparées.
+- Nouveau réglage, **désactivé par défaut** : Réglages → Analyse — tokens migrés → « Observer sans acheter ».
+  Rien ne change tant qu'il n'est pas activé.
+
+**Pourquoi.** Le 29/12, les 13 trades étaient tous des migrés achetés par les critères fixes (0 gagnant, −17,8 % en
+moyenne). Depuis le début : −19 % par trade sur 88 migrés avant le 14/12, −6 % sur 111 depuis. Aucun filtre simple
+(market cap, ratio, achats, heure) n'est positif sur les deux moitiés des 196 achats vérifiés. Et leur suivi après
+coup ne permettait pas de juger une autre sortie : référence écartée de plus de 25 % du prix payé sur 46 achats sur 196,
+bougies d'une minute seulement, rejeu des règles actuelles à +54 % là où le résultat réel était de −3 %.
+
 ## 2026.12.28-1 — tendances du moment, réévaluation automatique des signaux, lecture des profils
 
 **Quoi.**

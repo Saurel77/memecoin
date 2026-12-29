@@ -106,6 +106,9 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   exécutée 1,5 s après la décision, au prix relu à ce moment-là (`NO_DELAY_KINDS` = vente manuelle seulement). Le rejeu
   fait pareil sur les points fins : vente au prix interpolé `replay.EXEC_LATENCY_SEC` (2 s) plus tard ; un stop sur
   point fin part du prix lu (plus de glissement forfaitaire de 10 %, gardé pour les bougies).
+- Migrés (2026.12.29-1) : `fine_path` lu dans le pool (`Engine._fine_amm`, `SolanaRpc.get_many_amm_reserves`) et
+  `ref_mcap_usd` = prix du pool. Les lignes migrées d'avant n'ont que des bougies et une référence DexScreener en retard :
+  ne pas juger les sorties des migrés dessus. Réglage `migrated.observe_only` (défaut non) : suivre sans acheter.
 - `bot/chart.py` (2026.12.13-1) : chart d'avant la décision, seconde par seconde depuis la création (champ `chart` de
   `outcomes.jsonl`, jusqu'à la photo à 3 min) ; `chart.of_row` la reconstitue à partir de `brut` pour les anciennes lignes
   (direct recalé sur la photo à 45 s). `tools/charts.py` : inventaire, `--rattraper N` (3 min par Helius, ≈ 68 crédits

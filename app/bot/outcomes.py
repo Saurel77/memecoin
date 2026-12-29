@@ -220,10 +220,14 @@ class OutcomeTracker:
             self._save_pending()
 
     def attach(self, mint: str, snapshots: dict | None = None, fine_path: list | None = None,
-               brut: dict | None = None, chart: dict | None = None, tweet: dict | None = None) -> bool:
-        """Complète un coin en attente de suivi (photo standard, trajectoire fine). False s'il n'est plus suivi."""
+               brut: dict | None = None, chart: dict | None = None, tweet: dict | None = None,
+               migrated: bool | None = None, ref_mcap_usd: float | None = None) -> bool:
+        """Complète un coin en attente de suivi (photo standard, trajectoire fine). False s'il n'est plus suivi.
+        `migrated` : ne toucher qu'aux suivis pris sur la courbe (False) ou après la migration (True), pour ne pas
+        mélanger les deux trajectoires d'un même coin."""
         with self.lock:
-            keys = [k for k in self.pending if k.split("|", 1)[0] == mint]
+            keys = [k for k, p in self.pending.items() if k.split("|", 1)[0] == mint
+                    and (migrated is None or str(p.source).startswith("migr") == migrated)]
             for k in keys:
                 p = self.pending[k]
                 if snapshots:
@@ -236,6 +240,8 @@ class OutcomeTracker:
                     p.chart = chart
                 if tweet:
                     p.tweet = tweet
+                if ref_mcap_usd:
+                    p.ref_mcap_usd = float(ref_mcap_usd)
             if keys:
                 self._save_pending()
             return bool(keys)
