@@ -264,6 +264,7 @@
 <div class="alert hidden" id="alert"><div id="alertText"></div></div>
 <div class="alert hidden" id="blockAlert"><div style="border-color:#4a3a14;background:#17130a;color:#f2d59a" id="blockText"></div></div>
 <div class="alert hidden" id="shadowAlert"><div style="border-color:#2a5a3a;background:#0f1f15;color:#c9f2d5" id="shadowText"></div></div>
+<div class="alert hidden" id="sigAlert"><div style="border-color:#2a5a3a;background:#0f1f15;color:#c9f2d5" id="sigText"></div></div>
 <div class="alert hidden" id="lateAlert"><div style="border-color:#2a5a3a;background:#0f1f15;color:#c9f2d5" id="lateText"></div></div>
 <div class="alert hidden" id="verAlert"><div style="border-color:#2b3270;background:#121633;color:#cdd4ff" id="verText"></div></div>
 
@@ -373,6 +374,18 @@
         (rapide, standard, coureur) et n'achète que si la meilleure est assez bonne. Les contrôles de sécurité et les garde-fous restent fixes ;
         les règles du profil sont notées en fantôme pour comparer. Jamais en mode réel.</div>
       <div id="anDecider" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>📈 Tendances du moment</h3>
+      <div class="reason">Les noms et tickers qui reviennent sur les nouveaux coins, et ce qu'ont donné les précédents.
+        « Série » : un seul compte X lance le même nom en boucle. Observation seulement.</div>
+      <div id="anTrends" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>🧪 Signaux à l'essai</h3>
+      <div class="reason">Tweets, répétition et tendances sont essayés à 300, 600 puis 1 200 coins mesurés, sur des jours jamais vus,
+        résultat net de frais. Un signal n'est proposé que s'il est prouvé deux fois de suite, et l'IA ne l'utilise que si tu l'acceptes.</div>
+      <div id="anSignals" style="margin-top:12px"></div>
     </div>
     <div class="card" style="margin-bottom:14px" id="creditsCard">
       <h3>🔑 Crédits Helius</h3>
@@ -1038,8 +1051,38 @@ function mcapCell(r, isBuy){
   if (!a && !v) return "–";
   return `<span class="muted">${a ? usdK(a) : "?"} →</span> <b class="${a && v ? cls(v - a) : ""}">${v ? usdK(v) : "?"}</b>`;
 }
+async function acceptSignal(name, on){
+  await api("/api/signaux", {nom: name, accepter: on});
+}
+function renderTrends(s){
+  const t = s.trends, g = s.signals;
+  const prop = (g && g.proposes) || [];
+  $("#sigAlert").classList.toggle("hidden", !prop.length);
+  if (prop.length) $("#sigText").innerHTML = `🔔 <b>${prop.length} signal(s) prouvé(s)</b> : à voir dans l'onglet Analyse, « Signaux à l'essai ».`;
+  if ($("#tab-analysis").classList.contains("hidden")) return;
+  const terms = (t && t.termes) || [], words = (t && t.mots_tweets) || [];
+  const tr = !t ? `<div class="empty">Démarre le bot pour voir les tendances.</div>`
+    : !terms.length ? `<div class="empty">Aucun nom ne revient au moins 3 fois depuis 6 h.</div>`
+    : `<table><tr><th>nom / ticker</th><th class="n">1 h</th><th class="n">6 h</th><th class="n">24 h</th><th class="n">comptes X</th><th class="n">issues connues</th><th class="n">x2 ou migrés</th><th class="n">morts</th></tr>`
+      + terms.map(r => `<tr><td>${esc(r.terme)}${r.serie ? ` <span class="tag rej">série</span>` : ""}</td><td class="n">${r.h1}</td><td class="n">${r.h6}</td><td class="n">${r.h24}</td><td class="n">${r.auteurs}</td><td class="n">${r.connus}</td><td class="n">${r.x2}</td><td class="n">${r.morts}</td></tr>`).join("") + `</table>`;
+  const wd = words.length ? `<div class="reason" style="margin-top:8px">Mots qui reviennent dans les tweets de plusieurs auteurs (24 h) : ${words.map(w => `<span class="chip">${esc(w.mot)} · ${w.auteurs}</span>`).join(" ")}</div>` : "";
+  if ($("#anTrends").dataset.h !== tr + wd) { $("#anTrends").innerHTML = tr + wd; $("#anTrends").dataset.h = tr + wd; }
+  if (!g) { $("#anSignals").innerHTML = `<div class="empty">Indisponible.</div>`; return; }
+  const gain = v => v == null ? "–" : (v > 0 ? "+" : "") + fr(v, 2) + " pts";
+  let h = `<div><b>${g.coins}</b> coins mesurés (hors premier jour) · prochain essai à <b>${g.prochain}</b>${g.le ? ` · dernier essai le ${esc(g.le)}` : ""}</div>`;
+  h += prop.map(p => `<div style="margin-top:8px">✅ <b>${esc(p.nom)}</b> : ${gain(p.gain_top20_pts)} sur les 20 % de coins les mieux classés (${p.coins_juges} coins)
+       <button data-sig="${esc(p.nom)}" data-on="1">Accepter</button></div>`).join("");
+  h += (g.acceptes || []).map(n => `<div style="margin-top:8px">Utilisé par l'IA : <b>${esc(n)}</b> <button data-sig="${esc(n)}" data-on="0">Retirer</button></div>`).join("");
+  if ((g.meilleurs || []).length) h += `<table style="margin-top:8px"><tr><th>meilleurs au dernier essai</th><th class="n">gain (top 20 %)</th><th>verdict</th></tr>`
+    + g.meilleurs.map(r => `<tr><td>${esc(r.nom)}</td><td class="n">${gain(r.gain_top20_pts)}</td><td>${esc(r.verdict || "–")}</td></tr>`).join("") + `</table>`;
+  if ($("#anSignals").dataset.h !== h) {
+    $("#anSignals").innerHTML = h; $("#anSignals").dataset.h = h;
+    $("#anSignals").querySelectorAll("button[data-sig]").forEach(b => b.onclick = () => acceptSignal(b.dataset.sig, b.dataset.on === "1"));
+  }
+}
 function render(s){
   state = s;
+  renderTrends(s);
   $("#mode").textContent = s.mode==="live" ? "● RÉEL" : "● SIMULATION";
   $("#mode").className = "badge " + (s.mode==="live" ? "live" : "paper");
   $("#dot").className = "dot" + (s.connected ? " on" : "");

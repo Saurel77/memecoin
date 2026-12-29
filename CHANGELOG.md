@@ -1,5 +1,33 @@
 # Journal des versions
 
+## 2026.12.29-1 — coins migrés : vrai prix suivi, et réglage « observer sans acheter »
+
+**Quoi.**
+- Coins migrés : prix lu dans le pool toutes les ~5 s pendant 10 min (comme sur la bonding curve), et market cap de
+  référence du suivi = prix du pool au moment de la décision. Les deux trajectoires d'un même coin restent séparées.
+- Nouveau réglage, **désactivé par défaut** : Réglages → Analyse — tokens migrés → « Observer sans acheter ».
+  Rien ne change tant qu'il n'est pas activé.
+
+**Pourquoi.** Le 29/12, les 13 trades étaient tous des migrés achetés par les critères fixes (0 gagnant, −17,8 % en
+moyenne). Depuis le début : −19 % par trade sur 88 migrés avant le 14/12, −6 % sur 111 depuis. Aucun filtre simple
+(market cap, ratio, achats, heure) n'est positif sur les deux moitiés des 196 achats vérifiés. Et leur suivi après
+coup ne permettait pas de juger une autre sortie : référence écartée de plus de 25 % du prix payé sur 46 achats sur 196,
+bougies d'une minute seulement, rejeu des règles actuelles à +54 % là où le résultat réel était de −3 %.
+
+## 2026.12.28-1 — tendances du moment, réévaluation automatique des signaux, lecture des profils
+
+**Quoi.**
+- Tendances (observation seulement) : noms et tickers qui montent sur 1 h / 6 h / 24 h, nombre de comptes X
+  différents (« série » si un seul), issues des coins précédents connues avant la décision. Carte dans l'onglet Analyse.
+- Signaux à l'essai : tweet, répétition et tendances essayés à 300, 600, 1200 coins mesurés (hors premier jour), jours
+  jamais vus, résultat net, dans un processus à part. Proposé seulement si prouvé à deux paliers de suite ; l'IA ne
+  l'utilise qu'après un clic sur « Accepter » (`data/signaux.json`), retirable.
+- Profils X : nouvel essai sur l'ancienne adresse si la v2 répond « introuvable » ; un refus n'est plus pris pour un
+  compte absent ; le code de la réponse est gardé.
+
+**Pourquoi.** Soirée du 27/12 : 459 coins mesurés, 4,9 % de gagnants, trop peu pour une règle. 141 lectures de profil
+sur 180 répondaient « introuvable », y compris pour des comptes existants (cause pas encore confirmée).
+
 ## 2026.12.23-2 — collecte des tweets des coins (mode fantôme)
 
 **Quoi.** Pour chaque coin de la bonding curve rattaché à un lien X, le bot lit le tweet chez FxTwitter (gratuit, sans

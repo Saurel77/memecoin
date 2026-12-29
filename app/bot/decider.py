@@ -163,6 +163,29 @@ TWEET_READ_FEATURES = [
 TWEET_FEATURES = TWEET_REPEAT_FEATURES + TWEET_READ_FEATURES
 
 
+def _share(f, k):
+    n = f.get("tend_connus") or 0
+    return f.get(k, 0) / n if n >= 3 else None
+
+
+# Variables candidates (2026.12.28-1) : tendances du moment (bot/trends.py). Hors FEATURES sans preuve.
+TREND_FEATURES = [
+    ("tendance : même terme depuis 1 h", lambda f: _log1p(f.get("tend_1h"))),
+    ("tendance : même terme depuis 6 h", lambda f: _log1p(f.get("tend_6h"))),
+    ("tendance : accélération", lambda f: _log1p(f.get("tend_montee"))),
+    ("tendance : comptes différents (6 h)", lambda f: _log1p(f.get("tend_auteurs_6h"))),
+    ("tendance : part des précédents x2 ou migrés", lambda f: _share(f, "tend_x2")),
+    ("tendance : part des précédents morts", lambda f: _share(f, "tend_morts")),
+]
+
+
+def accepted_features(data_dir) -> list:
+    """FEATURES + les candidats que l'utilisateur a acceptés (data/signaux.json, bot/signals.py)."""
+    from .signals import read_state
+    names = set(read_state(data_dir).get("acceptes") or [])
+    return FEATURES + [(n, fn) for n, fn in TWEET_FEATURES + TREND_FEATURES if n in names]
+
+
 # ---------------------------------------------------------------------------- façons de sortir
 def exit_overrides(cfg, name: str) -> dict:
     """Changements de sortie autorisés par les garde-fous (le stop ne peut que se resserrer)."""
@@ -500,7 +523,9 @@ class Decider:
         self._stop = threading.Event()
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
-            self.models = {k: Linear(v) for k, v in (d.get("models") or {}).items()}
+            by_name = dict(FEATURES + TWEET_FEATURES + TREND_FEATURES)
+            feats = [(n, by_name[n]) for n in d["features"]] if d.get("features") else None
+            self.models = {k: Linear(v, feats) for k, v in (d.get("models") or {}).items()}
             self.margin = d.get("margin")
             self.explore = d.get("explore")
             self.status = d.get("status") or self.status
@@ -574,7 +599,8 @@ class Decider:
             st["etat"] = "en apprentissage (pas assez de données)"
             self.status = st
             return st
-        wf = walk_forward(feats, ys, dates, srcs)
+        used = accepted_features(self.dir)
+        wf = walk_forward(feats, ys, dates, srcs, features=used)
         ps = wf.get("par_source") or {}
         c = exp["correction"]                        # expérience réelle : rejeu ramené vers le réel (≤ 0)
         margin, table = pick_margin({m: _shift(wf[m], c) for m in MARGINS},
@@ -582,7 +608,7 @@ class Decider:
         table["exploration"] = _table(_shift(wf["exploration"], c))
         by_src = {k: {src: _table(_shift((ps.get(k) or {}).get(src, []), c)) for src in ("direct", "historique")}
                   for k in (*MARGINS, "exploration")}
-        models = fit_all(feats, ys)
+        models = fit_all(feats, ys, used)
         explore = None if margin is not None else explore_threshold(models, feats)
         best_rows = wf.get(margin if margin is not None else MARGINS[0]) or []
         by_exit = defaultdict(int)
@@ -596,14 +622,16 @@ class Decider:
             "sorties_choisies_validation": dict(by_exit),
             "experience": exp,
             "moyenne_par_sortie_pct": {n: round(sum(y[n] for y in ys) / len(ys), 1) for n in EXITS},
-            "poids": {n: {FEATURES[i][0]: round(m.w[2 * i], 2) for i in range(len(FEATURES))}
+            "signaux_acceptes": [n for n, _ in used[len(FEATURES):]],
+            "poids": {n: {used[i][0]: round(m.w[2 * i], 2) for i in range(len(used))}
                       for n, m in models.items()},
         })
         with self.lock:
             self.models, self.margin, self.explore, self.status = models, margin, explore, st
         try:
             self.path.write_text(json.dumps({"models": {k: m.to_dict() for k, m in models.items()},
-                                             "margin": margin, "explore": explore, "status": st}, ensure_ascii=False), encoding="utf-8")
+                                             "margin": margin, "explore": explore, "status": st,
+                                             "features": [n for n, _ in used]}, ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
         v = table[margin] if margin is not None else table["exploration"]

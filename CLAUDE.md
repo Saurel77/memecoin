@@ -106,6 +106,9 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   exécutée 1,5 s après la décision, au prix relu à ce moment-là (`NO_DELAY_KINDS` = vente manuelle seulement). Le rejeu
   fait pareil sur les points fins : vente au prix interpolé `replay.EXEC_LATENCY_SEC` (2 s) plus tard ; un stop sur
   point fin part du prix lu (plus de glissement forfaitaire de 10 %, gardé pour les bougies).
+- Migrés (2026.12.29-1) : `fine_path` lu dans le pool (`Engine._fine_amm`, `SolanaRpc.get_many_amm_reserves`) et
+  `ref_mcap_usd` = prix du pool. Les lignes migrées d'avant n'ont que des bougies et une référence DexScreener en retard :
+  ne pas juger les sorties des migrés dessus. Réglage `migrated.observe_only` (défaut non) : suivre sans acheter.
 - `bot/chart.py` (2026.12.13-1) : chart d'avant la décision, seconde par seconde depuis la création (champ `chart` de
   `outcomes.jsonl`, jusqu'à la photo à 3 min) ; `chart.of_row` la reconstitue à partir de `brut` pour les anciennes lignes
   (direct recalé sur la photo à 45 s). `tools/charts.py` : inventaire, `--rattraper N` (3 min par Helius, ≈ 68 crédits
@@ -138,6 +141,11 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   `outcomes.jsonl`. Réglage `analysis.tweets` (défaut dans `bot/config.py`). Candidates : `decider.TWEET_FEATURES`,
   hors `FEATURES` sans preuve ; essai : `tools\variables.py tweet_repetition` (anciens coins aussi) et `tweet`
   (coins lus en direct). Résultat du 23/12 (répétition, 2359 coins) : rien de prouvé.
+- `bot/trends.py` (2026.12.28-1, `TrendWatch`) : tendances (mots du nom / ticker) en mode fantôme, `tend_*` dans les
+  photos ; candidates `decider.TREND_FEATURES`.
+- `bot/signals.py` (`SignalWatch`) + `tools/signaux.py` : essai automatique des candidats à 300 / 600 / 1200 coins
+  mesurés ; proposé si prouvé deux fois de suite ; accepté par l'utilisateur → `decider.accepted_features`
+  (`data/signaux.json`). L'IA n'ajoute jamais un signal seule.
 - Réglages : `config.yaml` (communs) + `profils/profil-N.yaml` ; schéma dans `bot/config.py`.
 
 ## Appli Windows, mises à jour et synchronisation (depuis le 23/12/2026)

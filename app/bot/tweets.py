@@ -361,6 +361,9 @@ class TweetWatch:
             code, js = self.fetch(path)
             now = time.time()
             data = None
+            if key.startswith("@") and code == 404:          # profil refusé par la v2 : essai de l'ancienne adresse
+                code, js = self.fetch(f"/{key[1:]}")
+                now = time.time()
             if code == 200 and js:
                 data = parse_profile(js, now) if key.startswith("@") else parse_status(js)
             with self.lock:
@@ -369,9 +372,10 @@ class TweetWatch:
                     self.first.setdefault(key, self.readings[key])
                     self.stats["lectures"] += 1
                     self.fails_in_row = 0
-                elif code in (400, 401, 403, 404):          # tweet supprimé, privé ou faux identifiant
-                    self.stats["introuvables"] += 1
-                    self.readings.setdefault(key, {"t": now, "data": None})
+                elif code in (400, 404) or (code in (401, 403) and not key.startswith("@")):
+                    self.stats["introuvables"] += 1          # supprimé, privé ou faux identifiant
+                    self.readings.setdefault(key, {"t": now, "data": None, "code": code,
+                                                   "message": str((js or {}).get("message") or "")[:80]})
                 else:
                     self._failed(now, f"code {code}", limited=code == 429)
         except Exception as exc:
@@ -477,6 +481,7 @@ class TweetWatch:
                                    **{k: first["data"].get(k) for k in keep if k in first["data"]}}
         elif reading is not None:
             out["introuvable"] = True
+            out.update({k: reading[k] for k in ("code", "message") if reading.get(k)})
         return out
 
     def status(self) -> dict:

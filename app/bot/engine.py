@@ -35,6 +35,7 @@ MAX_SHADOW = 30                 # coins déjà décidés gardés en observation 
 FINE_EVERY_SEC = 5.0            # trajectoire fine : un point toutes les X s…
 FINE_DURATION_SEC = 600.0       # …pendant X s après la décision
 MAX_FINE = 400
+MAX_FINE_AMM = 100
 EVAL_BUDGET_IN_POSITION = 0.3   # temps max (s) passé à analyser par tour quand une position est ouverte
 DEX_LIQ_INTERVAL = 15.0
 SEEN_TTL = 24 * 3600
@@ -73,6 +74,8 @@ class Engine:
         self.decider = None                             # décideur IA par token (bot/decider.py), branché par main.py
         self.creator_watch = None                       # passé du créateur, signal fantôme (bot/creators.py)
         self.late_watch = None                          # achat à 20 s / 90 s / 3 min (bot/late.py)
+        self.trends = None                              # tendances du moment, mode fantôme (bot/trends.py)
+        self.signals = None                             # réévaluation des signaux candidats (bot/signals.py)
         self.tweets = None                              # tweet rattaché au coin, mode fantôme (bot/tweets.py)
         self._exit_cfgs: dict = {}                      # réglages de sortie par façon de sortir de l'IA (cache)
         self._score_cache: dict[str, tuple] = {}        # mint -> (horodatage, score, portefeuilles gagnants)
@@ -94,6 +97,7 @@ class Engine:
         # mesures pour l'apprentissage (2026.12.06-1)
         self._shadow: dict[str, TokenState] = {}    # coins déjà décidés, gardés jusqu'à la dernière « photo standard »
         self._fine: dict[str, dict] = {}            # trajectoire fine (prix toutes les ~5 s pendant 10 min)
+        self._fine_amm: dict[str, dict] = {}        # la même chose pour les coins migrés (prix lu dans leur pool)
         self._fine_fut = None
         self._fine_at = 0.0
         from .market import MarketContext
@@ -684,7 +688,39 @@ class Engine:
         order = list(t.early_order) + [tr.wallet for tr in t.trades if tr.side == "buy" and tr.wallet]
         return first_buyers(order, t.creator, t.bundlers, exclude=(t.bonding_curve_key,))
 
+    def _start_fine_amm(self, t: TokenState):
+        """Coin migré : sa trajectoire fine est lue dans les réserves de son pool. Le 29/12/2026, la market cap de
+        référence (DexScreener, en retard) s'écartait de plus de 25 % du prix réellement payé sur 46 achats sur 196."""
+        if (not t.pair_address or t.pair_address in self._amm_bad or t.mint in self._fine_amm
+                or len(self._fine_amm) >= MAX_FINE_AMM or not hasattr(self.analyzer.rpc, "get_many_amm_reserves")
+                or not self.outcomes.attach(t.mint, migrated=True)):
+            return
+        self._fine_amm[t.mint] = {"t0": time.time(), "pool": t.pair_address, "p0": None, "pts": []}
+        self._fine_at = 0.0                      # première lecture tout de suite : c'est le prix de référence
+
+    def _finish_fine_amm(self, mint: str):
+        d = self._fine_amm.pop(mint, None)
+        if d is not None and self.outcomes is not None and len(d["pts"]) > 1:
+            self.outcomes.attach(mint, fine_path=d["pts"], migrated=True)
+
+    def _fine_amm_point(self, mint: str, d: dict, reserves: tuple | None, at: float):
+        if not reserves or reserves[1] <= 0:
+            return
+        sol, price = reserves[0], reserves[0] / reserves[1]
+        if d["p0"] is None:
+            if price <= 0:
+                return
+            d["p0"] = price
+            if self.sol_usd > 0:
+                self.outcomes.attach(mint, migrated=True, ref_mcap_usd=price * PUMP_SUPPLY * self.sol_usd)
+        x = price / d["p0"]
+        if x <= 50:                              # au-delà : mauvais pool ou données incohérentes
+            d["pts"].append([round(max(at - d["t0"], 0.0), 1), round(x, 4), round(sol, 2)])
+
     def _start_fine(self, t: TokenState):
+        if t.migrated or t.source != "bonding":
+            self._start_fine_amm(t)
+            return
         if (t.source != "bonding" or t.migrated or not t.bonding_curve_key or t.vsol <= 0 or t.vtokens <= 0
                 or t.mint in self._fine or len(self._fine) >= MAX_FINE):
             return
@@ -695,22 +731,22 @@ class Engine:
         d = self._fine.pop(mint, None)
         if d is not None and self.outcomes is not None and len(d["pts"]) > 1:
             pts = d["pts"] + ([[d["pts"][-1][0], d["pts"][-1][1], None, why]] if why else [])
-            self.outcomes.attach(mint, fine_path=pts)
+            self.outcomes.attach(mint, fine_path=pts, migrated=False)
 
     def _fine_step(self, now: float):
-        """Trajectoire fine : prix sur la bonding curve toutes les ~5 s pendant 10 min après chaque décision suivie.
-        Les bougies 1 min ne suffisent pas pour rejouer un stop (le bot vend dans la seconde). Un seul appel RPC
-        groupé (getMultipleAccounts) par tour."""
+        """Trajectoire fine : prix toutes les ~5 s pendant 10 min après chaque décision suivie, lu sur la bonding curve
+        ou, pour un migré, dans son pool. Les bougies 1 min ne suffisent pas pour rejouer un stop (le bot vend dans la
+        seconde). Lectures RPC groupées (getMultipleAccounts)."""
         fut = self._fine_fut
         if fut is not None:
             if not fut.done():
                 return
             self._fine_fut = None
             try:
-                curves = fut.result()
+                curves, pools = fut.result()
             except Exception as exc:
                 log.debug("Trajectoire fine illisible : %s", exc)
-                curves = {}
+                curves, pools = {}, {}
             for mint, d in list(self._fine.items()):
                 r = curves.get(d["key"])
                 if not r:
@@ -722,14 +758,24 @@ class Engine:
                 if vtok > 0 and 20 <= vsol <= 500:
                     d["pts"].append([round(fut.at - d["t0"], 1), round(vsol / vtok / d["p0"], 4),
                                      round(vsol - 30.0, 2)])
+            for mint, d in list(self._fine_amm.items()):
+                self._fine_amm_point(mint, d, pools.get(d["pool"]), fut.at)
         for mint, d in list(self._fine.items()):
             if now - d["t0"] >= FINE_DURATION_SEC:
                 self._finish_fine(mint)
-        if not self._fine or now - self._fine_at < FINE_EVERY_SEC or not hasattr(self.analyzer.rpc, "get_curves"):
+        for mint, d in list(self._fine_amm.items()):
+            if now - d["t0"] >= FINE_DURATION_SEC:
+                self._finish_fine_amm(mint)
+        if not (self._fine or self._fine_amm) or now - self._fine_at < FINE_EVERY_SEC \
+                or not hasattr(self.analyzer.rpc, "get_curves"):
             return
         self._fine_at = now
-        fut = self.side_pool.submit(credits.tagged("trajectoire fine (suivi après coup)", self.analyzer.rpc.get_curves),
-                                    [d["key"] for d in self._fine.values()])
+        rpc, keys = self.analyzer.rpc, [d["key"] for d in self._fine.values()]
+        pools = [d["pool"] for d in self._fine_amm.values()]
+
+        def read():
+            return (rpc.get_curves(keys) if keys else {}), (rpc.get_many_amm_reserves(pools) if pools else {})
+        fut = self.side_pool.submit(credits.tagged("trajectoire fine (suivi après coup)", read))
         fut.at = now
         self._fine_fut = fut
 
@@ -978,6 +1024,8 @@ class Engine:
             if again:
                 return [again]
         blockers = self.portfolio.buy_blockers()
+        if t is not None and (t.migrated or t.source != "bonding") and self.cfg.migrated.observe_only:
+            blockers = ["coin migré : observation seulement (réglage)"] + blockers
         if not blockers and self.observe_only():
             blockers = ["position ouverte : observation seulement"]
         return blockers
@@ -1199,6 +1247,11 @@ class Engine:
                 continue
             t.social, t.social_link = "ok", res.link
             t.image = res.image or t.image
+            if self.trends is not None and t.source == "bonding" and not t.migrated:
+                try:
+                    self.trends.note(t.mint, t.name, t.symbol, res.link, t.created_at)
+                except Exception as exc:
+                    log.debug("tendance de %s : %s", t.symbol, exc)
             if self.tweets is not None and res.link and t.source == "bonding" and not t.migrated:
                 try:                                    # lecture du tweet en tâche de fond (mode fantôme)
                     self.tweets.note(t.mint, res.link, t.name, t.symbol, t.created_at)
@@ -1359,6 +1412,11 @@ class Engine:
                 f.update(self.tweets.features(t.mint, t.name, t.symbol))
             except Exception as exc:
                 log.debug("variables du tweet illisibles pour %s : %s", t.symbol, exc)
+        if self.trends is not None and t.source == "bonding" and not t.migrated:
+            try:                                        # mode fantôme : noté, jamais utilisé sans accord
+                f.update(self.trends.features(t.mint))
+            except Exception as exc:
+                log.debug("tendance illisible pour %s : %s", t.symbol, exc)
         if self.fresh is not None and t.prescreen == "ok" and t.source == "bonding" and not t.migrated:
             from .fresh import measure
             first = self._first_buyers(t)
@@ -1796,6 +1854,8 @@ class Engine:
             "creator_shadow": self.creator_watch.status() if self.creator_watch is not None else None,
             "late_buy": self.late_watch.status() if self.late_watch is not None else None,
             "tweets": self.tweets.status() if self.tweets is not None else None,
+            "trends": self.trends.report() if self.trends is not None else None,
+            "signals": self.signals.status() if self.signals is not None else None,
             "buy_block": blk[0] if blk and self.running else "",
             "perf": {"ram_mb": round(self._rss[1]) if self._rss[1] else None, "step_ms": round(self._step_ms, 1),
                      "tokens": len(self.tokens)},

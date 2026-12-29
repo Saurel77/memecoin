@@ -196,6 +196,10 @@ def make_handler(engine, store):
                 from appli.commun import ecrire_cles
                 if not ecrire_cles({"MEMEBOT_SYNC_TOKEN": data.get("jeton")}):
                     raise ConfigError("jeton vide")
+            elif path == "/api/signaux":
+                sw = getattr(engine, "signals", None)
+                if sw is None or not sw.accept(str(data.get("nom") or ""), bool(data.get("accepter", True))):
+                    raise ConfigError("signal non proposé")
             elif path == "/api/sell":
                 engine.send("sell", mint=data.get("mint"))
             elif path == "/api/reset":

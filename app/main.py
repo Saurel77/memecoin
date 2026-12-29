@@ -199,6 +199,12 @@ def main():
     from bot.tweets import TweetWatch       # tweet rattaché au coin, collecte en mode fantôme (2026.12.23-2)
     engine.tweets = TweetWatch(data_dir, enabled=lambda: bool(getattr(engine.cfg.analysis, "tweets", True)))
     engine.tweets.start()
+    from bot.trends import TrendWatch       # tendances du moment + réévaluation des signaux (2026.12.28-1)
+    from bot.signals import SignalWatch
+    engine.trends = TrendWatch(data_dir)
+    engine.trends.start()
+    engine.signals = SignalWatch(data_dir, cfg_getter=lambda: engine.cfg)
+    engine.signals.start()
     logging.getLogger().addHandler(UiLogHandler(engine))
 
     if mode == "live":
