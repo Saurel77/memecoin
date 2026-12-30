@@ -115,6 +115,7 @@ def ws_url_from_rpc(rpc_url: str) -> str:
 
 class ChainTradeStream:
     """Même interface que PumpPortalStream pour la partie « trades »."""
+    ws_label = "flux des trades (WebSocket)"        # usage affiché dans les crédits Helius
 
     def __init__(self, ws_url: str, events: queue.Queue, is_public: bool = False):
         self.url = ws_url
@@ -138,6 +139,7 @@ class ChainTradeStream:
         self._ws = None
         self._stop = threading.Event()
         self.last_message_at = 0.0
+        self.received = 0                         # octets reçus
         from .wsutil import Outbox
         self.outbox = Outbox("chain", self)
 
@@ -296,8 +298,9 @@ class ChainTradeStream:
 
             def on_message(ws, raw):
                 self.last_message_at = time.time()
+                self.received += len(raw)
                 if metered:
-                    credits.METER.note_ws(len(raw))
+                    credits.METER.note_ws(len(raw), self.ws_label)
                 try:
                     self.handle_message(json.loads(raw))
                 except Exception as exc:

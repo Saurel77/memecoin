@@ -132,6 +132,9 @@ def make_handler(engine, store):
             elif url.path == "/api/credits":
                 from . import credits
                 self._json(200, credits.METER.report())
+            elif url.path == "/api/wallets":
+                kw = getattr(engine, "kols", None)
+                self._json(200, kw.report() if kw is not None else {"error": "indisponible"})
             elif url.path == "/api/decider":
                 self._json(200, engine.decider_report())
             elif url.path == "/api/missed":
@@ -200,6 +203,17 @@ def make_handler(engine, store):
                 sw = getattr(engine, "signals", None)
                 if sw is None or not sw.accept(str(data.get("nom") or ""), bool(data.get("accepter", True))):
                     raise ConfigError("signal non proposé")
+            elif path == "/api/wallets":
+                kw = getattr(engine, "kols", None)
+                if kw is None:
+                    raise ConfigError("suivi des wallets indisponible")
+                try:
+                    if data.get("retirer"):
+                        kw.remove(str(data["retirer"]))
+                    else:
+                        kw.add(data.get("nom"), data.get("adresse"))
+                except (ValueError, OSError) as exc:
+                    raise ConfigError(str(exc))
             elif path == "/api/sell":
                 engine.send("sell", mint=data.get("mint"))
             elif path == "/api/reset":

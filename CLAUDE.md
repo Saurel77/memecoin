@@ -145,6 +145,17 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   (coins lus en direct). Résultat du 23/12 (répétition, 2359 coins) : rien de prouvé.
 - `bot/trends.py` (2026.12.28-1, `TrendWatch`) : tendances (mots du nom / ticker) en mode fantôme, `tend_*` dans les
   photos ; candidates `decider.TREND_FEATURES`.
+- `bot/kols.py` (2026.12.31-1, `KolWatch`) : traders connus (`bot/wallets_connus.json` + `data/wallets_suivis.json`), MODE
+  FANTÔME. `kol_*` dans les photos (candidats `decider.KOL_FEATURES`) ; copie fictive de leurs trades de la courbe
+  (`WalletStream` : 2e connexion Helius, `logsSubscribe` par wallet ; 2 lectures de prix par copie, plafond `DAY_CREDITS`)
+  → `data/copies_wallets.jsonl`. `tools/wallets.py` : même étude sur les anciens coins. Résultat du 31/12 : copie −30 %
+  net sur 67 allers-retours. Ne pas brancher d'achat sur ces wallets sans preuve ni accord. Adresses : seulement celles
+  de comptes publics, relevées sur une source citée.
+- `bot/rattrapage.py` (2026.12.31-2, `CatchUp`) : même copie fictive pour les trades de `TRADERS` (decu) faits bot éteint, par
+  l'historique groupé Helius (wallet, puis courbe filtrée par bloc : prix à +5 blocs) → mêmes lignes `copies_wallets.jsonl`
+  avec `rattrapage: true` ; état et budget (`CATCHUP_CREDITS` par jour) dans `data/rattrapage_wallets.json`. Coins tirés au
+  hasard quand le budget ne suffit pas : garder ce tirage, sinon la moyenne est faussée. Règles à garder identiques à
+  `KolWatch.on_trade` (test `test_same_as_live_copy`). Pas encore vérifié contre le vrai Helius au 31/12.
 - `bot/signals.py` (`SignalWatch`) + `tools/signaux.py` : essai automatique des candidats à 300 / 600 / 1200 coins
   mesurés ; proposé si prouvé deux fois de suite ; accepté par l'utilisateur → `decider.accepted_features`
   (`data/signaux.json`). L'IA n'ajoute jamais un signal seule.
@@ -178,5 +189,9 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   deux fois dans son solde (créateur, top 10, plus gros %, « créateur a vendu » plafonné à 50 %) ; la pré-analyse
   ne lisait que 500 signatures et, derrière des bots spammeurs, ratait le bloc de création (bundlers 0 %).
   Les lignes d'historique (`historique.version` ≥ 2) sont calculées comme le moteur corrigé.
+- Coins très actifs : plus de 5 000 signatures en quelques secondes (bots). La pré-analyse lit alors dans l'ordre
+  (`SolanaRpc.get_first_signatures`, Helius seulement, 2026.12.30-2).
+- Les favoris du décideur sont surtout des coins inertes (essai du 30/12 : 96 % de son top 10 % ne monte jamais au-dessus
+  du prix à 20 s) : ne rien faire ne coûte que les frais. Classer par la chance de monter fait pire en net.
 - Le RPC public de Solana n'accepte que ≈ 0,1 à 0,4 getTransaction par seconde (mesuré le 07/12).
 - Peu de données : quelques jours, surtout en soirée. Se méfier de tout réglage tiré de < 300 coins.

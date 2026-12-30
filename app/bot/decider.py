@@ -180,11 +180,19 @@ TREND_FEATURES = [
 ]
 
 
+# Variables candidates (2026.12.31-1) : traders connus présents sur le coin (bot/kols.py). Hors FEATURES sans preuve.
+KOL_FEATURES = [
+    ("trader connu : combien ont acheté", lambda f: _log1p(f.get("kol_n"))),
+    ("trader connu : SOL achetés", lambda f: _log1p(f.get("kol_sol"))),
+    ("trader connu : revend déjà", lambda f: _log1p(f.get("kol_vendu"))),
+]
+
+
 def accepted_features(data_dir) -> list:
     """FEATURES + les candidats que l'utilisateur a acceptés (data/signaux.json, bot/signals.py)."""
     from .signals import read_state
     names = set(read_state(data_dir).get("acceptes") or [])
-    return FEATURES + [(n, fn) for n, fn in TWEET_FEATURES + TREND_FEATURES if n in names]
+    return FEATURES + [(n, fn) for n, fn in TWEET_FEATURES + TREND_FEATURES + KOL_FEATURES if n in names]
 
 
 # ---------------------------------------------------------------------------- façons de sortir

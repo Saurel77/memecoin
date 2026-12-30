@@ -1,5 +1,49 @@
 # Journal des versions
 
+## 2026.12.31-2 — copie de decu mesurée aussi quand le bot est éteint
+
+**Quoi.**
+- Au lancement puis toutes les 30 min, le bot relit sur la blockchain ce que decu a fait pendant qu'il était éteint (3 jours
+  en arrière au plus) et refait la même copie fictive qu'en direct : achat ≈ 2 s après lui, vente ≈ 2 s après la sienne,
+  frais compris (`bot/rattrapage.py`). Un coin déjà copié en direct n'est jamais compté deux fois.
+- Carte « Traders connus » : résultat de la copie de decu en SOL à la mise du profil, jour par jour.
+- **Aucun achat du bot ne change**, le solde simulé n'est pas touché. Au plus 1 500 crédits Helius par jour, en plus des
+  3 000 du direct. Coupé par le même réglage (« Suivre les wallets de traders connus »).
+
+**Pourquoi.** Demandé le 31/12 : le PC ne tourne pas 24 h/24 et decu trade une centaine de coins par jour. Sur sa page Cielo du
+31/12 : 3 015 coins en 30 jours, +26,7 %, tenue médiane 19 s. Cielo annonçait environ 200 $ de gain à le copier sur 3 jours,
+alors que l'essai du 31/12 sur 67 allers-retours rapides de traders connus donnait −30 % net par copie : il faut mesurer.
+Un budget limité ne permet pas de lire tous ses coins : ils sont tirés au hasard dans la période, pour ne pas fausser la moyenne.
+
+## 2026.12.31-1 — traders connus : leurs wallets sont suivis, la copie est mesurée (mode fantôme)
+
+**Quoi.**
+- 58 traders connus (60 adresses publiques : decu, Cupsey, Cented, theo, trunoest, Ansem…) dans `bot/wallets_connus.json`.
+  Ajouts et retraits dans l'onglet Analyse, carte « Traders connus » (`data/wallets_suivis.json`).
+- Étiquette 👑 sur les coins qu'ils ont achetés, et trois signaux à l'essai pour l'IA (combien, SOL achetés, revend déjà).
+- Copie fictive : achat environ 2 s après leur achat, vente environ 2 s après leur vente, frais compris, avec un verdict par
+  trader à partir de 30 copies sur 3 jours. **Aucun achat du bot ne change**, et le solde simulé n'est pas touché.
+- Au plus 3 000 crédits Helius par jour (réglage avancé « Suivre les wallets de traders connus » pour couper).
+
+**Pourquoi.** Demandé le 31/12. Essai sur les coins déjà enregistrés (`tools/wallets.py`, données du 10 au 30/12) :
+- coins achetés par un trader connu avant la décision : x1,5 dans 35 % des cas contre 20 % pour les autres, mais
+  −17,4 % net (84 coins), comme les coins de market cap voisine sans eux (−17,6 %, 29 % de x1,5) ;
+- copie de 67 allers-retours de moins de 45 s : eux +6,1 % avant frais, la copie −24,7 % avant frais et −30,1 % net. Leur
+  achat fait monter le prix que paie le suiveur, leur vente fait baisser celui auquel il revend ;
+- signaux ajoutés à l'IA : « pas prouvé » (420 coins jugés).
+C'est peu de coins, et seulement les allers-retours rapides : d'où la mesure en direct avant toute décision.
+
+## 2026.12.30-2 — coins très actifs : vérification qui n'échoue plus
+
+**Quoi.** Quand des bots noient l'historique d'un coin, la transaction de création n'était pas retrouvée et le coin
+était refusé (« création introuvable »). Le bot lit maintenant l'historique dans l'ordre, depuis la création
+(méthode Helius, 10 crédits, seulement dans ce cas). **Tous les contrôles restent les mêmes** : le coin est juste
+vérifié au lieu d'être écarté sans l'être.
+
+**Pourquoi.** 73 coins refusés ainsi au 30/12 (dont 50 du 27 au 29). Parmi les 63 rejouables depuis le 20/12,
+36 % montent de x1,5 après 20 s, contre 2 à 17 % pour les autres motifs de refus. Les acheter tous perdrait encore
+(−5 à −13 % selon la sortie) : ce n'est pas un gain promis, c'est une panne en moins.
+
 ## 2026.12.30-1 — l'IA donne son avis sur le sommet d'un coin
 
 **Quoi.** Pour chaque coin de la bonding curve qu'elle note, l'IA estime jusqu'où il peut monter (« x1,4 ≈ 9 800 $ ·

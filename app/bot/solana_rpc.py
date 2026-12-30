@@ -233,6 +233,14 @@ class SolanaRpc:
             opts["before"] = before
         return self.call("getSignaturesForAddress", [address, opts]) or []
 
+    def get_first_signatures(self, address: str, limit: int = 100) -> list[dict]:
+        """Les premières transactions réussies d'une adresse, de la plus ancienne à la plus récente
+        (getTransactionsForAddress, propre à Helius ; 10 crédits)."""
+        res = self.call("getTransactionsForAddress", [address, {
+            "transactionDetails": "signatures", "sortOrder": "asc", "limit": limit, "commitment": "confirmed",
+            "filters": {"status": "succeeded"}}])
+        return (res or {}).get("data") or []
+
     _tx_version = 0     # version de transaction max acceptée (Solana en ajoute de nouvelles)
 
     def get_transaction(self, signature: str) -> dict | None:

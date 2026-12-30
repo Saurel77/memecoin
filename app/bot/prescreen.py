@@ -25,7 +25,7 @@ SLOT_SEC = 0.4          # durée moyenne d'un bloc Solana
 MAX_PAGES = 5
 SIG_PAGE = 1000        # signatures par page (même coût qu'une page de 100 : 1 crédit)
 MAX_EARLY_TX = 25
-
+ASC_PAGE = 200         # lecture dans l'ordre (Helius) quand la création n'est pas retrouvée en remontant
 
 @dataclass
 class EarlyData:
@@ -52,6 +52,21 @@ class PrescreenResult:
     details: dict = field(default_factory=dict)
 
 
+def _oldest_first(rpc: SolanaRpc, d: EarlyData) -> tuple[int | None, list[dict]]:
+    """Coins très actifs : des bots remplissent l'historique de milliers de transactions et la création n'est plus
+    retrouvée en remontant (73 coins refusés ainsi au 30/12, dont beaucoup montaient). Helius sait lire dans l'ordre,
+    depuis la création. Renvoie (slot de création ou None, signatures réussies)."""
+    if not getattr(rpc, "metered", False):          # méthode propre à Helius
+        return None, []
+    try:
+        sigs = rpc.get_first_signatures(d.mint, ASC_PAGE)
+    except Exception as exc:
+        log.debug("lecture dans l'ordre impossible pour %s : %s", d.mint, exc)
+        return None, []
+    slot = next((s.get("slot") for s in sigs if s.get("signature") == d.create_sig), None)
+    return slot, sigs
+
+
 def _find_early_signatures(rpc: SolanaRpc, d: EarlyData, window_slots: int) -> tuple[int, list[dict]]:
     """Renvoie (slot de création, signatures des blocs [création, création + fenêtre])."""
     collected: list[dict] = []
@@ -68,6 +83,10 @@ def _find_early_signatures(rpc: SolanaRpc, d: EarlyData, window_slots: int) -> t
         if create_slot is not None or len(page) < SIG_PAGE:
             break
         before = page[-1].get("signature")
+    if create_slot is None and len(collected) >= SIG_PAGE * MAX_PAGES:
+        create_slot, first = _oldest_first(rpc, d)
+        if create_slot is not None:
+            collected = first
     if create_slot is None:
         if not collected:
             raise RuntimeError("historique du token introuvable")
