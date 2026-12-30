@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 2026.12.30-1 — l'IA donne son avis sur le sommet d'un coin
+
+**Quoi.** Pour chaque coin de la bonding curve qu'elle note, l'IA estime jusqu'où il peut monter (« x1,4 ≈ 9 800 $ ·
+chance de x1,5 : 18 % · de x2 : 9 % »), affiché dans le détail de la décision. L'onglet Analyse montre ce que ces
+prévisions valent sur des jours jamais vus. **Avis seulement : aucun achat ni aucune vente ne change.**
+
+**Pourquoi.** Essai du 30/12 sur 2 730 coins jugés jour par jour : le cinquième jugé le plus prometteur fait x1,5 dans
+21 % des cas contre 1 % pour le moins prometteur, mais la hauteur annoncée est très sous-estimée (x1,2 prévu, x2,2
+atteint en médiane par les gagnants). Vendre au sommet prévu ne change le net que de moins de 1 point ; choisir les
+coins par leur chance de monter donne 19 à 30 % de gagnants mais perd davantage par trade (−11 à −16 % contre −9 %).
+Des modèles à arbres (forêt, boosting) ne font pas mieux que le modèle actuel.
+
 ## 2026.12.29-1 — coins migrés : vrai prix suivi, et réglage « observer sans acheter »
 
 **Quoi.**

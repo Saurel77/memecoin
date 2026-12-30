@@ -22,6 +22,7 @@ Il ne décide qu'en SIMULATION (jamais en mode réel tant qu'il n'est pas valid�
 from __future__ import annotations
 
 import json
+import statistics
 import logging
 import math
 import threading
@@ -338,7 +339,7 @@ def source_of(r: dict) -> str:
     return "historique" if r.get("source") == "historique" else "direct"
 
 
-def labels(rows: list[dict], cfg, with_sources: bool = False):
+def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None = None):
     """(photos à 20 s, {sortie: résultat net %}, dates[, sources]) pour les coins dont on peut rejouer la trajectoire.
     sources : « direct » (vu par le bot) ou « historique » (reconstitué, tools/historique.py)."""
     pols = policies(cfg)
@@ -357,6 +358,8 @@ def labels(rows: list[dict], cfg, with_sources: bool = False):
         if len(res) != len(pols):
             continue
         feats.append(r["snapshots"][str(DECISION_AGE)])
+        if peaks is not None:
+            peaks.append(peak_before_stop(pts, pols["standard"]["stop_pct"]))
         ys.append(res)
         dates.append(r.get("date", ""))
         srcs.append(source_of(r))
@@ -383,6 +386,63 @@ def explore_threshold(models: dict[str, Linear], feats: list[dict]) -> float:
     if not evs:
         return float("inf")
     return evs[min(len(evs) - 1, int(len(evs) * (1 - EXPLORE_TOP)))]
+
+
+# ---------------------------------------------------------------------------- sommet prévu (avis, sans effet)
+# « Jusqu'où ce coin va monter ? » : plus haut atteint après 20 s, avant d'être descendu sous le stop (30 min). Affiché
+# et noté, ne change ni les achats ni les ventes (essai du 30/12/2026 : vendre à ce sommet ne rapporte pas plus, et
+# choisir les coins par lui donne plus de gagnants mais perd davantage).
+PEAK_CAP = 10.0
+PEAK_LEVELS = (1.5, 2.0)
+
+
+def peak_before_stop(pts: list, stop_pct: float) -> float:
+    """Plus haut (en multiple du prix à 20 s) atteint avant le premier passage sous le stop."""
+    stop, best = 1 - stop_pct / 100, 1.0
+    for _t, hi, lo, _cl in pts:
+        if lo <= stop:
+            break
+        best = max(best, hi)
+    return best
+
+
+def fit_peak(feats: list[dict], peaks: list[float], features: list | None = None) -> dict[str, Linear]:
+    models = {"x": fit_ridge(feats, [math.log(min(p, PEAK_CAP)) for p in peaks], features=features)}
+    for x in PEAK_LEVELS:
+        models[f"p{x:g}"] = fit_ridge(feats, [1.0 if p >= x else 0.0 for p in peaks], features=features)
+    return models
+
+
+def predict_peak(models: dict[str, Linear], f: dict) -> dict:
+    """{"x": sommet prévu, "p_x1.5": chance en %, "p_x2": chance en %}."""
+    out = {"x": round(min(max(math.exp(min(models["x"].predict(f), 5)), 1.0), PEAK_CAP), 2)}
+    for level in PEAK_LEVELS:
+        out[f"p_x{level:g}"] = round(100 * min(max(models[f"p{level:g}"].predict(f), 0.0), 1.0))
+    return out
+
+
+def peak_report(feats: list[dict], peaks: list[float], dates: list[str], features: list | None = None,
+                min_train: int = 300) -> dict:
+    """Ce que valent ces prévisions sur des jours jamais vus : le cinquième des coins jugés les plus prometteurs
+    contre le cinquième jugé le moins prometteur, et ce qu'elle annonçait pour les coins qui ont vraiment monté."""
+    pred = []                                        # (prévision, sommet réel)
+    for day in sorted({d[:10] for d in dates})[1:]:
+        train = [i for i, d in enumerate(dates) if d[:10] < day]
+        test = [i for i, d in enumerate(dates) if d[:10] == day]
+        if len(train) < min_train or not test:
+            continue
+        models = fit_peak([feats[i] for i in train], [peaks[i] for i in train], features)
+        pred += [(predict_peak(models, feats[i]), peaks[i]) for i in test]
+    if len(pred) < 100:
+        return {"coins": len(pred)}
+    pred.sort(key=lambda p: (p[0]["p_x1.5"], p[0]["x"]))
+    fifth = len(pred) // 5
+    share = lambda part: round(100 * sum(real >= 1.5 for _p, real in part) / len(part), 1)    # noqa: E731
+    won = [(p, real) for p, real in pred if real >= 1.5]
+    return {"coins": len(pred), "haut_x15_pct": share(pred[-fifth:]), "bas_x15_pct": share(pred[:fifth]),
+            "gagnants": len(won),
+            "gagnants_prevu_x": round(statistics.median(p["x"] for p, _ in won), 2) if won else None,
+            "gagnants_reel_x": round(statistics.median(real for _, real in won), 2) if won else None}
 
 
 def walk_forward(feats: list[dict], ys: list[dict], dates: list[str], sources: list[str] | None = None,
@@ -518,6 +578,7 @@ class Decider:
         self.models: dict[str, Linear] = {}
         self.margin: float | None = None
         self.explore: float | None = None
+        self.peak: dict[str, Linear] = {}
         self.status: dict = {"etat": "en attente de données"}
         self.lock = threading.Lock()
         self._stop = threading.Event()
@@ -529,8 +590,11 @@ class Decider:
             self.margin = d.get("margin")
             self.explore = d.get("explore")
             self.status = d.get("status") or self.status
+            self.peak = {k: Linear(v, feats) for k, v in (d.get("sommet") or {}).items()}
             if set(self.models) != set(EXITS) or not all(m.ready for m in self.models.values()):
                 self.models = {}                   # ancienne version : réentraînement
+            if len(self.peak) != 1 + len(PEAK_LEVELS) or not all(m.ready for m in self.peak.values()):
+                self.peak = {}
         except (OSError, ValueError):
             pass
 
@@ -542,7 +606,7 @@ class Decider:
         """{"buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration"} pour une photo à 20 s.
         mode : « rentable » (espérance > marge validée) ou « exploration » (parmi les mieux classés)."""
         with self.lock:
-            models, margin, explore = self.models, self.margin, self.explore
+            models, margin, explore, peak = self.models, self.margin, self.explore, self.peak
         if not models:
             return {"buy": False, "mode": None, "sortie": None, "esperance": None, "toutes": {}, "marge": margin,
                     "raison": "pas encore entraînée"}
@@ -553,6 +617,7 @@ class Decider:
         elif explore is not None and ev >= explore:
             mode = "exploration"
         return {"buy": mode is not None, "mode": mode, "sortie": name, "esperance": round(ev, 1),
+                "sommet": predict_peak(peak, f) if peak else None,
                 "toutes": {k: round(v, 1) for k, v in evs.items()}, "marge": margin,
                 "seuil_exploration": None if explore is None else round(explore, 1)}
 
@@ -590,7 +655,8 @@ class Decider:
             return self.status
         rows = training_rows(rows if rows is not None else self._rows())
         exp = experience(rows, real_trades(self.journal_path), cfg)
-        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True)
+        peaks: list = []
+        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True, peaks=peaks)
         days = sorted({d[:10] for d in dates})
         st = {"coins": len(feats), "jours": len(days), "min_coins": MIN_ROWS, "min_jours": MIN_DAYS,
               "maj": time.strftime("%Y-%m-%d %H:%M"), "sorties": list(EXITS),
@@ -609,6 +675,8 @@ class Decider:
         by_src = {k: {src: _table(_shift((ps.get(k) or {}).get(src, []), c)) for src in ("direct", "historique")}
                   for k in (*MARGINS, "exploration")}
         models = fit_all(feats, ys, used)
+        peak = fit_peak(feats, peaks, used)
+        st["sommet"] = peak_report(feats, peaks, dates, used)
         explore = None if margin is not None else explore_threshold(models, feats)
         best_rows = wf.get(margin if margin is not None else MARGINS[0]) or []
         by_exit = defaultdict(int)
@@ -628,10 +696,13 @@ class Decider:
         })
         with self.lock:
             self.models, self.margin, self.explore, self.status = models, margin, explore, st
+            self.peak = peak
         try:
             self.path.write_text(json.dumps({"models": {k: m.to_dict() for k, m in models.items()},
                                              "margin": margin, "explore": explore, "status": st,
-                                             "features": [n for n, _ in used]}, ensure_ascii=False), encoding="utf-8")
+                                             "features": [n for n, _ in used],
+                                             "sommet": {k: m.to_dict() for k, m in peak.items()}},
+                                            ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
         v = table[margin] if margin is not None else table["exploration"]

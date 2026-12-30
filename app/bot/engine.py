@@ -925,10 +925,17 @@ class Engine:
         if ev.decision != "buy":
             f["regles_raisons"] = list(ev.reasons[:3])
         d = self.decider.decide(f)
-        f["ia"] = {k: d.get(k) for k in ("buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration")}
+        f["ia"] = {k: d.get(k) for k in ("buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration",
+                                         "sommet")}
         ev.details["IA"] = (f"sortie « {d['sortie']} », espérance {d['esperance']:+.1f} %"
                             + (f" ({d['mode']})" if d["mode"] else ""))
         ev.details["Règles (fantôme)"] = f["regles"]
+        s = d.get("sommet")
+        if s:                                      # avis seulement : ne change ni l'achat ni la vente
+            mc = f.get("mcap_usd")
+            ev.details["Sommet prévu (avis)"] = (
+                f"x{s['x']:g}".replace(".", ",") + (f" (≈ {s['x'] * mc:,.0f} $)".replace(",", " ") if mc else "")
+                + f" · chance de x1,5 : {s['p_x1.5']:.0f} % · de x2 : {s['p_x2']:.0f} %")
         t.details = ev.details
         if not d["buy"]:
             seuil = d.get("marge") if d.get("marge") is not None else d.get("seuil_exploration")

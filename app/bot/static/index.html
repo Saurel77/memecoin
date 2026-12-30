@@ -542,7 +542,15 @@ async function loadDecider(){
     <div class="reason" style="margin-top:6px">Pour comparer — net moyen si on achetait tous les coins : ${moy || "–"}.</div>
     <div class="qsgrp">Achats de l'IA en simulation (journal)</div>
     <div>${a.trades ? `${a.trades} trades fermés · net ${p(a.pnl_moyen_pct)} en moyenne · ${fr(a.gagnants_pct, 0)} % gagnants · ${fr(a.pnl_sol, 4)} SOL` : "Aucun trade de l'IA fermé pour l'instant."}</div>
-    ${expLine(r.experience)}`;
+    ${expLine(r.experience)}
+    ${peakLine(r.sommet)}`;
+}
+function peakLine(s){
+  if (!s || s.haut_x15_pct == null) return "";
+  const x = v => v == null ? "–" : "x" + fr(v, 2);
+  return `<div class="qsgrp">Sommet prévu par l'IA (avis, sans effet sur les achats ni les ventes)</div>
+    <div>Sur ${nfr(s.coins)} coins de jours jamais vus : parmi le cinquième qu'elle jugeait le plus prometteur, ${fr(s.haut_x15_pct, 1)} % ont fait x1,5, contre ${fr(s.bas_x15_pct, 1)} % pour le cinquième le moins prometteur.
+    Pour les ${nfr(s.gagnants)} coins qui ont fait x1,5, elle annonçait ${x(s.gagnants_prevu_x)} en médiane et ils ont atteint ${x(s.gagnants_reel_x)}.</div>`;
 }
 const nfr = v => v == null ? "–" : Number(v).toLocaleString("fr-FR", {maximumFractionDigits: 0});
 function expLine(e){
