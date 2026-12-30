@@ -37,7 +37,7 @@ WS_CREDITS_PER_UNIT = 2
 METHOD_COSTS = {                   # le reste : 1 crédit
     "getAsset": 10, "getAssetBatch": 10, "getAssetsByOwner": 10, "getAssetsByCreator": 10,
     "getAssetsByAuthority": 10, "getAssetsByGroup": 10, "searchAssets": 10, "getAssetProof": 10,
-    "getAssetProofBatch": 10, "getSignaturesForAsset": 10, "getTokenAccounts": 10, "getNftEditions": 10,
+    "getAssetProofBatch": 10, "getTransactionsForAddress": 10, "getSignaturesForAsset": 10, "getTokenAccounts": 10, "getNftEditions": 10,
 }
 # Valeur lue sur le tableau de bord Helius (A_FAIRE_CLAUDE_CODE.md) : point de départ par défaut
 DEFAULT_CALAGE = {"credits": 402_743, "date": "2026-12-07 18:00:00", "fin_cycle": "2026-12-28 18:00:00"}

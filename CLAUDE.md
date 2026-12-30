@@ -178,5 +178,9 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   deux fois dans son solde (créateur, top 10, plus gros %, « créateur a vendu » plafonné à 50 %) ; la pré-analyse
   ne lisait que 500 signatures et, derrière des bots spammeurs, ratait le bloc de création (bundlers 0 %).
   Les lignes d'historique (`historique.version` ≥ 2) sont calculées comme le moteur corrigé.
+- Coins très actifs : plus de 5 000 signatures en quelques secondes (bots). La pré-analyse lit alors dans l'ordre
+  (`SolanaRpc.get_first_signatures`, Helius seulement, 2026.12.30-2).
+- Les favoris du décideur sont surtout des coins inertes (essai du 30/12 : 96 % de son top 10 % ne monte jamais au-dessus
+  du prix à 20 s) : ne rien faire ne coûte que les frais. Classer par la chance de monter fait pire en net.
 - Le RPC public de Solana n'accepte que ≈ 0,1 à 0,4 getTransaction par seconde (mesuré le 07/12).
 - Peu de données : quelques jours, surtout en soirée. Se méfier de tout réglage tiré de < 300 coins.

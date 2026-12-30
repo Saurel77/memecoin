@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 2026.12.30-2 — coins très actifs : vérification qui n'échoue plus
+
+**Quoi.** Quand des bots noient l'historique d'un coin, la transaction de création n'était pas retrouvée et le coin
+était refusé (« création introuvable »). Le bot lit maintenant l'historique dans l'ordre, depuis la création
+(méthode Helius, 10 crédits, seulement dans ce cas). **Tous les contrôles restent les mêmes** : le coin est juste
+vérifié au lieu d'être écarté sans l'être.
+
+**Pourquoi.** 73 coins refusés ainsi au 30/12 (dont 50 du 27 au 29). Parmi les 63 rejouables depuis le 20/12,
+36 % montent de x1,5 après 20 s, contre 2 à 17 % pour les autres motifs de refus. Les acheter tous perdrait encore
+(−5 à −13 % selon la sortie) : ce n'est pas un gain promis, c'est une panne en moins.
+
 ## 2026.12.30-1 — l'IA donne son avis sur le sommet d'un coin
 
 **Quoi.** Pour chaque coin de la bonding curve qu'elle note, l'IA estime jusqu'où il peut monter (« x1,4 ≈ 9 800 $ ·
