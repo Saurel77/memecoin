@@ -57,6 +57,8 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   Une position de l'IA n'a pas la sortie « coin figé » (`AI_EXIT_COMMON`) ; sécurité (créateur, gros holder,
   liquidité) toujours active. Jamais de rachat : même mint, ou relance même nom + même lien X
   (`Engine._already_bought`, `Portfolio.bought_before`).
+- Sommet prévu (2026.12.30-1, `decider.fit_peak` / `peak_report`) : avis affiché, sans effet. Essai du 30/12 : ne pas
+  s'en servir pour vendre ou choisir sans nouvelle preuve (plus de gagnants mais net pire).
 - `bot/credits.py` : crédits Helius comptés par usage et par heure (`data/credits.jsonl`, calage dans
   `data/credits_state.json`). Tout nouvel appel Helius d'un fil à part doit être étiqueté (`credits.tagged`).
   Collecteur d'historique : réserve `HISTORY_HELIUS_RESERVE` (30 000 / cycle, `credits.HistoryBudget`), puis RPC
