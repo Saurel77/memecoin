@@ -927,9 +927,15 @@ class Engine:
             f["regles_raisons"] = list(ev.reasons[:3])
         d = self.decider.decide(f)
         f["ia"] = {k: d.get(k) for k in ("buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration",
-                                         "sommet")}
+                                         "sommet", "connu")}
         ev.details["IA"] = (f"sortie « {d['sortie']} », espérance {d['esperance']:+.1f} %"
                             + (f" ({d['mode']})" if d["mode"] else ""))
+        k = d.get("connu")
+        if k:
+            from .decider import KOL_EXITS
+            tp = (KOL_EXITS.get(k["sortie"]) or {}).get("take_profit_multiple", self.cfg.exit.take_profit_multiple)
+            ev.details["Trader connu"] = (f"{', '.join(k['noms'])} · l'IA ajoute {k['bonus']:+.1f} pts et vise "
+                                          f"x{tp:g} en sortie standard").replace(".", ",")
         ev.details["Règles (fantôme)"] = f["regles"]
         s = d.get("sommet")
         if s:                                      # avis seulement : ne change ni l'achat ni la vente

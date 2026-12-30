@@ -151,6 +151,9 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   → `data/copies_wallets.jsonl`. `tools/wallets.py` : même étude sur les anciens coins. Résultat du 31/12 : copie −30 %
   net sur 67 allers-retours. Ne pas brancher d'achat sur ces wallets sans preuve ni accord. Adresses : seulement celles
   de comptes publics, relevées sur une source citée.
+  Depuis 2026.12.31-2, leur présence compte pour l'IA (`decider.fit_known`, demande de l'utilisateur du 31/12 : « à elle de
+  gérer toute seule ») : à chaque réentraînement elle fixe l'objectif de la sortie standard sur ces coins (`KOL_EXITS`,
+  seulement si l'IC 95 % du gain est positif) et un bonus / malus d'espérance réduit. Simulation, stop et sécurité inchangés.
 - `bot/signals.py` (`SignalWatch`) + `tools/signaux.py` : essai automatique des candidats à 300 / 600 / 1200 coins
   mesurés ; proposé si prouvé deux fois de suite ; accepté par l'utilisateur → `decider.accepted_features`
   (`data/signaux.json`). L'IA n'ajoute jamais un signal seule.

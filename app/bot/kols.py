@@ -1,4 +1,5 @@
-"""Wallets de traders connus (« KOL »), en MODE FANTÔME (2026.12.31-1) : aucune décision du bot ne change.
+"""Wallets de traders connus (« KOL »), 2026.12.31-1. Leurs trades ne sont jamais copiés ; depuis 2026.12.31-2 leur
+présence est un indice pour l'IA (`decider.fit_known` : objectif et bonus, en simulation).
 
 Liste : bot/wallets_connus.json (livrée avec le bot) + data/wallets_suivis.json (ajouts / retraits de l'utilisateur).
 
@@ -72,6 +73,33 @@ def read_own(data_dir: Path | None) -> dict:
         return {"ajouts": list(d.get("ajouts") or []), "retires": list(d.get("retires") or [])}
     except (OSError, ValueError, AttributeError):
         return {"ajouts": [], "retires": []}
+
+
+def of_row(r: dict, names: dict[str, str], age: int = 20) -> dict | None:
+    """Traders connus d'un coin déjà suivi, `age` s après sa création : mesure du direct, sinon relue dans les trades
+    bruts (coins d'avant 2026.12.31-1). None : on ne sait pas."""
+    snap = (r.get("snapshots") or {}).get(str(age)) or {}
+    if "kol_n" in snap:
+        return {k: v for k, v in snap.items() if k.startswith("kol_")}
+    b = r.get("brut") or {}
+    wallets = b.get("portefeuilles")
+    if not wallets or (b.get("age_fin") or 0) < age:
+        return None
+    seen: dict[str, list] = {}
+    for d in b.get("debut") or []:
+        n = names.get(wallets[d[0]])
+        if n:
+            seen.setdefault(n, [0.0, False])
+    for t in b.get("trades") or []:
+        n = names.get(wallets[t[1]]) if t[0] <= age else None
+        if n:
+            e = seen.setdefault(n, [0.0, False])
+            if t[2] > 0:
+                e[0] += t[3]
+            else:
+                e[1] = True
+    return {"kol_n": len(seen), "kol_sol": round(sum(e[0] for e in seen.values()), 3),
+            "kol_vendu": sum(e[1] for e in seen.values())}
 
 
 # ---------------------------------------------------------------------------- calcul

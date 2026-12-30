@@ -388,7 +388,8 @@
     <div class="card" style="margin-bottom:14px">
       <h3>👑 Traders connus</h3>
       <div class="reason">Le bot écoute leurs wallets et mesure ce que donnerait la copie : acheter environ 2 s après leur achat, vendre environ 2 s après
-        leur vente, frais compris. <b>Aucun achat n'est fait</b> : un trader peut gagner pendant que ceux qui le copient perdent.
+        leur vente, frais compris. <b>Il ne copie personne</b> : un trader peut gagner pendant que ceux qui le copient perdent. Leur présence est un indice de plus
+        pour l'IA (voir « Décideur IA »).
         Coins de la bonding curve seulement.</div>
       <div id="anWallets" style="margin-top:12px"></div>
     </div>
@@ -554,7 +555,18 @@ async function loadDecider(){
     <div class="qsgrp">Achats de l'IA en simulation (journal)</div>
     <div>${a.trades ? `${a.trades} trades fermés · net ${p(a.pnl_moyen_pct)} en moyenne · ${fr(a.gagnants_pct, 0)} % gagnants · ${fr(a.pnl_sol, 4)} SOL` : "Aucun trade de l'IA fermé pour l'instant."}</div>
     ${expLine(r.experience)}
-    ${peakLine(r.sommet)}`;
+    ${peakLine(r.sommet)}
+    ${knownLine(r.connu)}`;
+}
+function knownLine(k){
+  if (!k) return "";
+  const p = v => v == null ? "–" : (v > 0 ? "+" : "") + fr(v, 1) + " %", pt = v => (v > 0 ? "+" : "") + fr(v, 1) + " pts";
+  const nom = n => n === "standard" ? "l'objectif du profil" : esc(n.replace("connu ", ""));
+  const h = `<div class="qsgrp">Quand un trader connu est dans le coin (réglé par l'IA toute seule)</div>`;
+  if (k.net_standard == null) return h + `<div>${k.coins} / ${k.min_coins} coins : pas encore assez pour en tenir compte.</div>`;
+  return h + `<div>Elle vise <b>${nom(k.sortie)}</b> et ajoute <b>${pt(k.bonus)}</b> à son espérance (${k.coins} coins sur ${k.jours} jours).</div>
+    <div class="reason" style="margin-top:4px">Résultat net moyen de ces coins : objectif du profil ${p(k.net_standard)}${Object.entries(k.essais || {}).map(([n, e]) => ` · ${nom(n)} ${p(e.net)} (écart ${pt(e.gain)}, entre ${fr(e.ic95[0], 1)} et ${fr(e.ic95[1], 1)})`).join("")}.
+    Revu à chaque réentraînement ; le stop et les contrôles de sécurité ne changent pas.</div>`;
 }
 function peakLine(s){
   if (!s || s.haut_x15_pct == null) return "";
@@ -1010,7 +1022,7 @@ function scoreChips(x){
   let out = "";
   if (x.score != null) out += `<span class="chip ${x.score >= 0.4 ? "" : x.score >= 0.2 ? "y" : "m"}" title="Score appris (mode fantôme, n'achète pas) : chances estimées d'atteindre l'objectif avant le stop">🧠 ${fr(x.score * 100, 0)} %</span>`;
   if (x.smart) out += `<span class="chip" title="Portefeuilles qui achètent souvent tôt les coins gagnants">💎 ${x.smart} gagnant${x.smart > 1 ? "s" : ""}</span>`;
-  if (x.kol && x.kol.length) out += `<span class="chip" title="Traders connus qui ont acheté ce coin (observation, n'achète pas) : ${esc(x.kol.join(", "))}">👑 ${esc(x.kol.slice(0,2).join(", "))}${x.kol.length > 2 ? ` +${x.kol.length - 2}` : ""}</span>`;
+  if (x.kol && x.kol.length) out += `<span class="chip" title="Traders connus qui ont acheté ce coin : ${esc(x.kol.join(", "))}">👑 ${esc(x.kol.slice(0,2).join(", "))}${x.kol.length > 2 ? ` +${x.kol.length - 2}` : ""}</span>`;
   if (x.linked === "…") out += `<span class="chip c" title="Recherche de portefeuilles financés par la même source">🔗 liés…</span>`;
   else if (typeof x.linked === "number") out += `<span class="chip ${x.linked >= 15 ? "m" : x.linked >= 8 ? "y" : ""}" title="Part détenue par le plus gros groupe de portefeuilles financés par la même source (paquet découpé)">🔗 liés ${fr(x.linked,1)} %</span>`;
   return out;

@@ -1,5 +1,23 @@
 # Journal des versions
 
+## 2026.12.31-2 — un trader connu dans le coin compte pour l'IA, qui règle seule son objectif
+
+**Quoi.** Sur les coins de la bonding curve où un trader connu est présent à 20 s, l'IA décide seule, à chaque
+réentraînement (3 h) :
+- son objectif : celui du profil (x1,5), x1,7 ou x2. Elle ne monte que si l'écart est positif avec 95 % de confiance sur
+  les mêmes coins, et revient d'elle-même à x1,5 sinon ;
+- un bonus ou un malus sur l'espérance du coin, selon ce que ces coins ont vraiment donné par rapport à ses prévisions.
+Rien avant 30 coins sur 5 jours. Simulation seulement ; stop, mise et contrôles de sécurité inchangés. Personne n'est copié.
+Visible dans l'onglet Analyse (« Décideur IA ») et dans le détail de chaque décision.
+Corrigé : accepter un signal « trader connu » aurait empêché le bot de redémarrer (version 2026.12.31-1, jamais publiée).
+
+**Pourquoi.** Demandé le 31/12. Sur 47 coins jugeables par l'IA avec un trader connu : x1,5 → −13,3 % net, x1,7 → −7,1 %
+(écart +6,2 pts, IC 95 % +1,2 à +12,6), x2 → −7,3 %. Sur les autres coins, x1,7 ne change rien. Réglages au départ : x1,7 et
++5,7 pts. Sans ce bonus l'IA n'achetait aucun de ces coins, donc changer l'objectif seul n'aurait rien fait.
+**Limites.** 47 coins, l'écart vient de 11 d'entre eux, et ces coins perdent encore en moyenne. La liste a été faite le 31/12
+avec des traders qui gagnent en ce moment, ce qui embellit le passé. Rejoué jour par jour : résultat de l'IA inchangé
+(−10,6 %), un seul de ces coins acheté. À juger sur les prochains jours.
+
 ## 2026.12.31-1 — traders connus : leurs wallets sont suivis, la copie est mesurée (mode fantôme)
 
 **Quoi.**
