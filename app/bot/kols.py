@@ -110,6 +110,21 @@ def summarize(rows: list[dict]) -> dict:
     return out
 
 
+def detail(name: str, rows: list[dict], costs: dict, days: int = 14) -> dict:
+    """Un trader en SOL : ce que la copie aurait gagné ou perdu à la mise du profil, jour par jour. Seulement les copies
+    mesurées (tous ses coins ne le sont pas)."""
+    paid = costs["size_sol"] + costs["fixed_sol"] + costs.get("rent_sol", 0.0)
+    by = defaultdict(list)
+    for r in rows:
+        by[r["date"][:10]].append(r)
+
+    def line(rs):
+        return {"copies": len(rs), "sol": round(sum(r["copie_pct"] for r in rs) / 100 * paid, 4),
+                "gagnants": round(100 * sum(r["copie_pct"] > 0 for r in rs) / len(rs)) if rs else None}
+    return {"nom": name, **summarize(rows), **line(rows), "rattrapes": sum(bool(r.get("rattrapage")) for r in rows),
+            "jours": [{"jour": d, **line(by[d])} for d in sorted(by, reverse=True)[:days]]}
+
+
 # ---------------------------------------------------------------------------- flux
 class WalletStream(ChainTradeStream):
     """Le même flux que pour les coins, abonné à des adresses de wallets. Les abonnements partent un par un (offre
@@ -157,6 +172,7 @@ class KolWatch:
         self.rows: list[dict] = []
         self._day, self._day_reads, self._day_bytes0 = "", 0, 0
         self._last_read = 0.0
+        self.catchup = None                             # bot/rattrapage.py
         self.reload()
         self._load_rows()
 
@@ -332,6 +348,9 @@ class KolWatch:
                "mise_sol": round(c["sol"], 3), "tenue_s": round(c["t1"] - c["t0"], 1), "eux_pct": own,
                "copie_x": round(x, 4), "copie_pct": round(round_trip(x, self.costs()), 1),
                "sortie": "migré" if migrated else c["sortie"]}
+        self._write_row(row)
+
+    def _write_row(self, row: dict):
         self.rows.append(row)
         if self.data is not None:
             try:
@@ -339,6 +358,21 @@ class KolWatch:
                     fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             except OSError as exc:
                 log.debug("copies_wallets.jsonl : %s", exc)
+
+    # -------- rattrapage (bot/rattrapage.py)
+    def known(self, name: str, mint: str) -> bool:
+        with self.lock:
+            return (name, mint) in self.done
+
+    def add_row(self, row: dict) -> bool:
+        """Copie mesurée après coup ; refusée si ce coin a déjà été copié entre-temps."""
+        with self.lock:
+            key = (row["nom"], row["mint"])
+            if key in self.done:
+                return False
+            self.done[key] = 0.0
+            self._write_row(row)
+            return True
 
     def _load_rows(self):
         if self.data is None:
@@ -348,6 +382,8 @@ class KolWatch:
                 for line in fh:
                     try:
                         r = json.loads(line)
+                        if (r["nom"], r["mint"]) in self.done:      # même coin mesuré par deux PC
+                            continue
                         if isinstance(r["copie_pct"], (int, float)) and r["nom"] and r["date"] and r["tenue_s"] is not None:
                             self.rows.append(r)
                             self.done[(r["nom"], r["mint"])] = 0.0
@@ -367,7 +403,12 @@ class KolWatch:
         rank = {"gagne": 0, "incertain": 1, "perd": 2, "attente": 3}
         out.sort(key=lambda w: (rank[w["etat"]], -w["copies"], w["nom"].lower()))
         st = self.stream
-        return {"actif": bool(self.enabled()) and st is not None, "wallets": out, "total": summarize(rows),
+        focus = None
+        if self.catchup is not None:
+            c = self.costs()
+            focus = {"rattrapage": self.catchup.status(), "mise_sol": c["size_sol"],
+                     "traders": [detail(n, by.get(n, []), c) for n in self.catchup.traders if any(w["nom"] == n for w in lst)]}
+        return {"focus": focus, "actif": bool(self.enabled()) and st is not None, "wallets": out, "total": summarize(rows),
                 "en_cours": n_open, "ecoutes": st.subscribed() if st is not None else 0, "adresses": len(self.name_of),
                 "min_copies": MIN_COPIES,
                 "budget_epuise": st is not None and self._budget(time.time()) <= DAY_CREDITS * 0.2}

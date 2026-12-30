@@ -53,6 +53,7 @@ THREAD_USAGE = [
     ("engine", "moteur (sécurité du token, prix)"),
     ("chain-trades", "flux des trades (WebSocket)"),
     ("historique", "collecteur d'historique"),
+    ("rattrapage", "rattrapage des copies (bot éteint)"),
 ]
 
 # Économies possibles, par usage (proposées dans l'interface, jamais appliquées sans accord) :

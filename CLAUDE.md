@@ -151,6 +151,11 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   → `data/copies_wallets.jsonl`. `tools/wallets.py` : même étude sur les anciens coins. Résultat du 31/12 : copie −30 %
   net sur 67 allers-retours. Ne pas brancher d'achat sur ces wallets sans preuve ni accord. Adresses : seulement celles
   de comptes publics, relevées sur une source citée.
+- `bot/rattrapage.py` (2026.12.31-2, `CatchUp`) : même copie fictive pour les trades de `TRADERS` (decu) faits bot éteint, par
+  l'historique groupé Helius (wallet, puis courbe filtrée par bloc : prix à +5 blocs) → mêmes lignes `copies_wallets.jsonl`
+  avec `rattrapage: true` ; état et budget (`CATCHUP_CREDITS` par jour) dans `data/rattrapage_wallets.json`. Coins tirés au
+  hasard quand le budget ne suffit pas : garder ce tirage, sinon la moyenne est faussée. Règles à garder identiques à
+  `KolWatch.on_trade` (test `test_same_as_live_copy`). Pas encore vérifié contre le vrai Helius au 31/12.
 - `bot/signals.py` (`SignalWatch`) + `tools/signaux.py` : essai automatique des candidats à 300 / 600 / 1200 coins
   mesurés ; proposé si prouvé deux fois de suite ; accepté par l'utilisateur → `decider.accepted_features`
   (`data/signaux.json`). L'IA n'ajoute jamais un signal seule.

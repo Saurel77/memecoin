@@ -211,6 +211,9 @@ def main():
     engine.kols = KolWatch(data_dir, rpc, kol_stream, costs=lambda: costs_from_cfg(engine.cfg),
                            enabled=lambda: bool(getattr(engine.cfg.analysis, "wallets", True)))
     engine.kols.start()
+    from bot.rattrapage import CatchUp              # trades de decu faits pendant que le bot était éteint (2026.12.31-2)
+    engine.kols.catchup = CatchUp(engine.kols, rpc)
+    engine.kols.catchup.start()
     logging.getLogger().addHandler(UiLogHandler(engine))
 
     if mode == "live":

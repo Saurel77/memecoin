@@ -631,7 +631,19 @@ async function loadWallets(){
   const rm = w => `<button data-rm="${esc(w.nom)}" title="Ne plus suivre ce wallet" aria-label="Ne plus suivre ${esc(w.nom)}">✕</button>`;
   const warn = r.wallets.filter(w => w.alerte).map(w => `<div class="reason" style="margin-top:6px">⚠ <b>${esc(w.nom)}</b> : ${esc(w.alerte)}.</div>`).join("");
   const open = box.querySelector("details")?.open;
-  box.innerHTML = `<div>${etat}</div>${warn}`
+  const focus = (r.focus ? r.focus.traders : []).map(d => {
+    const usd = solUsd(), sol = v => `<span class="${cls(v)}">${sign(v,3)} SOL${usd ? ` (${sign(v * usd, 2)} $)` : ""}</span>`;
+    const jusq = r.focus.rattrapage.jusqua[d.nom];
+    const info = `Mise de ${fr(r.focus.mise_sol, 2)} SOL par coin, frais compris, sans aucun achat. ${d.rattrapes} copie(s) mesurée(s) après coup, PC éteint`
+      + (jusq ? ` (relu jusqu'au ${new Date(jusq * 1000).toLocaleString("fr-FR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})})` : "")
+      + `. Tous ses coins ne sont pas mesurés : le total ne porte que sur ceux-ci.`;
+    return `<div style="margin-top:12px"><b>Si le bot copiait ${esc(d.nom)}</b> : `
+      + (d.copies ? `<b>${sol(d.sol)}</b> sur ${d.copies} copies · ${d.gagnants} % gagnantes · ${esc(d.verdict)}` : "pas encore de copie mesurée.")
+      + `<div class="reason">${info}</div>`
+      + (d.jours.length ? `<div style="overflow-x:auto;margin-top:6px"><table><tr><th>jour</th><th class="n">copies</th><th class="n">gagnantes</th><th class="n">résultat net</th></tr>${d.jours.map(j => `<tr><td>${esc(j.jour.split("-").reverse().join("/"))}</td><td class="n">${j.copies}</td><td class="n">${j.gagnants} %</td><td class="n">${sol(j.sol)}</td></tr>`).join("")}</table></div>` : "")
+      + `</div>`;
+  }).join("");
+  box.innerHTML = `<div>${etat}</div>${focus}${warn}`
     + (vus.length ? `<div style="overflow-x:auto;margin-top:8px"><table>${head}${row(t, "<b>Tous</b>", "")}${vus.map(w => row(w, link(w), rm(w))).join("")}</table></div>` : `<div class="empty">Pas encore de copie terminée.</div>`)
     + (autres.length ? `<details style="margin-top:8px" ${open ? "open" : ""}><summary>${autres.length} wallets suivis sans copie pour l'instant</summary><div class="kwlist">${autres.map(w => `<span class="chip">${link(w)} ${rm(w)}</span>`).join(" ")}</div></details>` : "")
     + `<div class="kwadd"><input id="kwNom" placeholder="nom" aria-label="Nom du trader" maxlength="30" style="width:130px"><input id="kwAdr" placeholder="adresse Solana du wallet" aria-label="Adresse Solana" style="flex:1;min-width:220px"><button id="kwAdd">Ajouter</button></div>`;

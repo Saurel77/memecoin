@@ -1,5 +1,20 @@
 # Journal des versions
 
+## 2026.12.31-2 — copie de decu mesurée aussi quand le bot est éteint
+
+**Quoi.**
+- Au lancement puis toutes les 30 min, le bot relit sur la blockchain ce que decu a fait pendant qu'il était éteint (3 jours
+  en arrière au plus) et refait la même copie fictive qu'en direct : achat ≈ 2 s après lui, vente ≈ 2 s après la sienne,
+  frais compris (`bot/rattrapage.py`). Un coin déjà copié en direct n'est jamais compté deux fois.
+- Carte « Traders connus » : résultat de la copie de decu en SOL à la mise du profil, jour par jour.
+- **Aucun achat du bot ne change**, le solde simulé n'est pas touché. Au plus 1 500 crédits Helius par jour, en plus des
+  3 000 du direct. Coupé par le même réglage (« Suivre les wallets de traders connus »).
+
+**Pourquoi.** Demandé le 31/12 : le PC ne tourne pas 24 h/24 et decu trade une centaine de coins par jour. Sur sa page Cielo du
+31/12 : 3 015 coins en 30 jours, +26,7 %, tenue médiane 19 s. Cielo annonçait environ 200 $ de gain à le copier sur 3 jours,
+alors que l'essai du 31/12 sur 67 allers-retours rapides de traders connus donnait −30 % net par copie : il faut mesurer.
+Un budget limité ne permet pas de lire tous ses coins : ils sont tirés au hasard dans la période, pour ne pas fausser la moyenne.
+
 ## 2026.12.31-1 — traders connus : leurs wallets sont suivis, la copie est mesurée (mode fantôme)
 
 **Quoi.**
