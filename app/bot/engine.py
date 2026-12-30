@@ -77,6 +77,7 @@ class Engine:
         self.trends = None                              # tendances du moment, mode fantôme (bot/trends.py)
         self.signals = None                             # réévaluation des signaux candidats (bot/signals.py)
         self.tweets = None                              # tweet rattaché au coin, mode fantôme (bot/tweets.py)
+        self.kols = None                                # wallets de traders connus, mode fantôme (bot/kols.py)
         self._exit_cfgs: dict = {}                      # réglages de sortie par façon de sortir de l'IA (cache)
         self._score_cache: dict[str, tuple] = {}        # mint -> (horodatage, score, portefeuilles gagnants)
         self.mayhem_mints: dict[str, float] = {}       # coins lancés en Mayhem mode (pour écarter aussi leur migration)
@@ -1312,6 +1313,8 @@ class Engine:
         }
         f = self._safe_features(t)
         entry["score"], entry["smart"] = f.get("shadow_score"), f.get("smart")
+        if f.get("kol_noms"):
+            entry["kol"] = f["kol_noms"]
         self.screened.appendleft(entry)
         self._log_decision(entry)
         self._track(t, "écarté", reasons, f)
@@ -1424,6 +1427,12 @@ class Engine:
                 f.update(self.trends.features(t.mint))
             except Exception as exc:
                 log.debug("tendance illisible pour %s : %s", t.symbol, exc)
+        if self.kols is not None and t.source == "bonding" and not t.migrated:
+            try:                                        # mode fantôme : noté, jamais utilisé sans accord
+                f.update(self.kols.features(t.mint, [(tr.wallet, tr.side, tr.sol) for tr in list(t.trades)],
+                                            t.early_order))
+            except Exception as exc:
+                log.debug("wallets connus illisibles pour %s : %s", t.symbol, exc)
         if self.fresh is not None and t.prescreen == "ok" and t.source == "bonding" and not t.migrated:
             from .fresh import measure
             first = self._first_buyers(t)
@@ -1438,12 +1447,12 @@ class Engine:
     def _live_score(self, t: TokenState) -> tuple:
         """Score fantôme d'un token suivi (recalculé au plus toutes les 2 s)."""
         if self.learner is None:
-            return (None, None)
+            return (None, None, None)
         c = self._score_cache.get(t.mint)
         if c and time.time() - c[0] < 2:
             return c[1:]
         f = self._features(t)
-        res = (f.get("shadow_score"), f.get("smart"))
+        res = (f.get("shadow_score"), f.get("smart"), f.get("kol_noms"))
         self._score_cache[t.mint] = (time.time(), *res)
         if len(self._score_cache) > 500:
             for m in list(self._score_cache)[:250]:
@@ -1499,6 +1508,7 @@ class Engine:
             "decision": decision, "reasons": reasons[:4], "details": details,
             "age": round(t.age_sec), "name": t.name, "image": t.image, "x_link": t.social_link,
             "score": f.get("shadow_score"), "smart": f.get("smart"),
+            "kol": f.get("kol_noms"),
             "_ts": time.time(), "_curve": t.bonding_curve_key, "_migrated": bool(t.migrated or t.source != "bonding"),
         })
 
@@ -1849,7 +1859,7 @@ class Engine:
                 "snipe": self._is_snipe(t),
                 "linked": (None if t.linked is None else "…" if t.linked == "pending"
                            else (t.linked.max_group_pct if t.linked.ok else "?")),
-                **dict(zip(("score", "smart"), self._live_score(t))),
+                **dict(zip(("score", "smart", "kol"), self._live_score(t))),
             })
         equity = p.equity_sol()
         blk = [b for b in self.portfolio.buy_blockers() if "position" not in b]

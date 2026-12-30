@@ -1,5 +1,23 @@
 # Journal des versions
 
+## 2026.12.31-1 — traders connus : leurs wallets sont suivis, la copie est mesurée (mode fantôme)
+
+**Quoi.**
+- 58 traders connus (60 adresses publiques : decu, Cupsey, Cented, theo, trunoest, Ansem…) dans `bot/wallets_connus.json`.
+  Ajouts et retraits dans l'onglet Analyse, carte « Traders connus » (`data/wallets_suivis.json`).
+- Étiquette 👑 sur les coins qu'ils ont achetés, et trois signaux à l'essai pour l'IA (combien, SOL achetés, revend déjà).
+- Copie fictive : achat environ 2 s après leur achat, vente environ 2 s après leur vente, frais compris, avec un verdict par
+  trader à partir de 30 copies sur 3 jours. **Aucun achat du bot ne change**, et le solde simulé n'est pas touché.
+- Au plus 3 000 crédits Helius par jour (réglage avancé « Suivre les wallets de traders connus » pour couper).
+
+**Pourquoi.** Demandé le 31/12. Essai sur les coins déjà enregistrés (`tools/wallets.py`, données du 10 au 30/12) :
+- coins achetés par un trader connu avant la décision : x1,5 dans 35 % des cas contre 20 % pour les autres, mais
+  −17,4 % net (84 coins), comme les coins de market cap voisine sans eux (−17,6 %, 29 % de x1,5) ;
+- copie de 67 allers-retours de moins de 45 s : eux +6,1 % avant frais, la copie −24,7 % avant frais et −30,1 % net. Leur
+  achat fait monter le prix que paie le suiveur, leur vente fait baisser celui auquel il revend ;
+- signaux ajoutés à l'IA : « pas prouvé » (420 coins jugés).
+C'est peu de coins, et seulement les allers-retours rapides : d'où la mesure en direct avant toute décision.
+
 ## 2026.12.30-2 — coins très actifs : vérification qui n'échoue plus
 
 **Quoi.** Quand des bots noient l'historique d'un coin, la transaction de création n'était pas retrouvée et le coin

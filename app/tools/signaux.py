@@ -1,4 +1,4 @@
-"""Essaie chaque signal candidat (tweet, répétition, tendances) sur les coins où il a été mesuré en direct.
+"""Essaie chaque signal candidat (tweet, répétition, tendances, traders connus) sur les coins où il a été mesuré en direct.
 Lancé par bot/signals.py : `signaux.py <dossier data>`, réglages du profil en JSON sur l'entrée standard.
 Dernière ligne écrite : {nom: {"prouve", "gain_top20_pts", "gain_top10_pts", "coins_juges", "verdict"}}."""
 import json
@@ -17,7 +17,8 @@ from bot.config import Config  # noqa: E402
 def evaluate(rows: list[dict], cfg) -> dict:
     used, src = V.union_rows([], rows)
     out = {}
-    for key, variables in (("tw_type", decider.TWEET_FEATURES), ("tend_terme", decider.TREND_FEATURES)):
+    for key, variables in (("tw_type", decider.TWEET_FEATURES), ("tend_terme", decider.TREND_FEATURES),
+                           ("kol_n", decider.KOL_FEATURES)):
         def measured(r, age, key=key):
             return {} if key in ((r.get("snapshots") or {}).get(str(age)) or {}) else None
         res = V.test_singles(used, src, cfg, measured, variables)

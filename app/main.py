@@ -205,6 +205,12 @@ def main():
     engine.trends.start()
     engine.signals = SignalWatch(data_dir, cfg_getter=lambda: engine.cfg)
     engine.signals.start()
+    from bot.kols import KolWatch, WalletStream     # wallets de traders connus, mode fantôme (2026.12.31-1)
+    from bot.replay import costs_from_cfg
+    kol_stream = WalletStream(ws_url_from_rpc(rpc_url), queue.Queue(maxsize=20_000)) if rpc_url != PUBLIC_RPC else None
+    engine.kols = KolWatch(data_dir, rpc, kol_stream, costs=lambda: costs_from_cfg(engine.cfg),
+                           enabled=lambda: bool(getattr(engine.cfg.analysis, "wallets", True)))
+    engine.kols.start()
     logging.getLogger().addHandler(UiLogHandler(engine))
 
     if mode == "live":

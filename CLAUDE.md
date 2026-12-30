@@ -145,6 +145,12 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   (coins lus en direct). Résultat du 23/12 (répétition, 2359 coins) : rien de prouvé.
 - `bot/trends.py` (2026.12.28-1, `TrendWatch`) : tendances (mots du nom / ticker) en mode fantôme, `tend_*` dans les
   photos ; candidates `decider.TREND_FEATURES`.
+- `bot/kols.py` (2026.12.31-1, `KolWatch`) : traders connus (`bot/wallets_connus.json` + `data/wallets_suivis.json`), MODE
+  FANTÔME. `kol_*` dans les photos (candidats `decider.KOL_FEATURES`) ; copie fictive de leurs trades de la courbe
+  (`WalletStream` : 2e connexion Helius, `logsSubscribe` par wallet ; 2 lectures de prix par copie, plafond `DAY_CREDITS`)
+  → `data/copies_wallets.jsonl`. `tools/wallets.py` : même étude sur les anciens coins. Résultat du 31/12 : copie −30 %
+  net sur 67 allers-retours. Ne pas brancher d'achat sur ces wallets sans preuve ni accord. Adresses : seulement celles
+  de comptes publics, relevées sur une source citée.
 - `bot/signals.py` (`SignalWatch`) + `tools/signaux.py` : essai automatique des candidats à 300 / 600 / 1200 coins
   mesurés ; proposé si prouvé deux fois de suite ; accepté par l'utilisateur → `decider.accepted_features`
   (`data/signaux.json`). L'IA n'ajoute jamais un signal seule.
