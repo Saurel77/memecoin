@@ -156,6 +156,11 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   Refait à chaque réentraînement (`decider.fit_situations`, état `situations` de `data/decider.json`) : plus haut que le profil
   seulement si l'IC par jours du gain est positif. Bonus / malus d'espérance réduit, seulement avec un trader connu. Simulation,
   stop et sécurité inchangés. Ajouter une situation = une ligne dans `SITUATIONS` + `matches`, puis rejouer jour par jour.
+- `bot/devs.py` (2026.12.31-4, `DevWatch`) : passé du créateur lu sur pump.fun (`frontend-api-v3`, non officiel, sans clé ;
+  50 coins par page, 200 au plus, triés par market cap) → `dev_lances`, `dev_migres`, `dev_migres_pct` dans les photos ; absent =
+  inconnu. Rattrapage des coins déjà jugés → `data/devs.jsonl`. Classes `situations.DEVS` : objectif et bonus / malus appris,
+  ajoutés à ceux de la situation (malus sur toutes les sorties), seulement si l'effet est net. Candidats `decider.DEV_FEATURES`.
+  Non joignable depuis le shell de Claude (le navigateur intégré, oui). Distinct du signal fantôme de `bot/creators.py`.
 - `bot/lives.py` (2026.12.31-3, `LiveWatch`) : qui est en live sur Twitch (champ `twitch` des wallets), par DecAPI (non officiel,
   gratuit ; une chaîne mal écrite répond « offline ») → `kol_live` dans les photos, `live` dans les copies, `data/lives.jsonl`.
   Absent = on ne sait pas. Non joignable depuis le shell de Claude.

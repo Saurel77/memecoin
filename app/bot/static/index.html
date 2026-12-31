@@ -556,13 +556,14 @@ async function loadDecider(){
     <div>${a.trades ? `${a.trades} trades fermés · net ${p(a.pnl_moyen_pct)} en moyenne · ${fr(a.gagnants_pct, 0)} % gagnants · ${fr(a.pnl_sol, 4)} SOL` : "Aucun trade de l'IA fermé pour l'instant."}</div>
     ${expLine(r.experience)}
     ${peakLine(r.sommet)}
-    ${situLine(r.situations)}`;
+    ${situLine(r.situations, r.devs)}`;
 }
-function situLine(p){
+function situLine(p, d){
   const sits = p && p.situations;
   if (!sits) return "";
   const noms = {connu_live: "Trader connu en live 🔴", connus_2: "Plusieurs traders connus", connu: "Trader connu présent", gros: "Coin déjà au-dessus de 8 000 $",
-    actif: "Marché actif", calme: "Marché calme", normal: "Le reste"};
+    actif: "Marché actif", calme: "Marché calme", normal: "Le reste", dev_usine: "Créateur : 10 coins ou plus, au moins la moitié migrés", dev_migre: "Créateur : 10 % de migrés ou plus", dev_rare: "Créateur : moins de 10 % de migrés",
+    dev_serie: "Créateur : 5 coins ou plus, 0 migré", dev_peu: "Créateur : 1 à 4 coins, 0 migré", dev_nouveau: "Créateur : premier coin"};
   const c = v => v == null ? `<td class="n">–</td>` : `<td class="n ${cls(v)}">${sign(v, 1)} %</td>`;
   const cible = x => x === "standard" ? "profil" : esc(x);
   const rows = Object.keys(noms).filter(k => sits[k]).map(k => {
@@ -572,7 +573,8 @@ function situLine(p){
   return `<div class="qsgrp">Objectif choisi par l'IA selon la situation</div>
     <div style="overflow-x:auto"><table><tr><th>situation</th><th class="n">coins</th><th class="n" title="Résultat net moyen avec l'objectif du profil">net, objectif du profil</th><th class="n" title="Résultat net moyen, sur les mêmes coins, avec l'objectif qu'elle a choisi">net, objectif choisi</th><th>objectif</th><th class="n" title="Ajouté à l'espérance du coin avant de décider d'acheter">bonus</th></tr>${rows}</table></div>
     <div class="reason" style="margin-top:4px">Elle compare x1,7, x2, x2,5 et x3 à l'objectif du profil, et ne monte que si le gain est sûr. Revu à chaque réentraînement ;
-      le stop et les contrôles de sécurité ne changent pas.</div>`;
+      le stop et les contrôles de sécurité ne changent pas. Le bonus du créateur s'ajoute à celui de la situation.</div>
+    ${d && d.actif && (d.reste || d.en_pause) ? `<div class="reason" style="margin-top:4px">Passé des créateurs : ${nfr(d.lus)} lus, ${nfr(d.reste)} encore à lire sur pump.fun${d.en_pause ? " (service en pause)" : ""}. Les lignes « Créateur » se rempliront au réentraînement suivant.</div>` : ""}`;
 }
 function peakLine(s){
   if (!s || s.haut_x15_pct == null) return "";
@@ -1044,6 +1046,7 @@ function scoreChips(x){
   if (x.score != null) out += `<span class="chip ${x.score >= 0.4 ? "" : x.score >= 0.2 ? "y" : "m"}" title="Score appris (mode fantôme, n'achète pas) : chances estimées d'atteindre l'objectif avant le stop">🧠 ${fr(x.score * 100, 0)} %</span>`;
   if (x.smart) out += `<span class="chip" title="Portefeuilles qui achètent souvent tôt les coins gagnants">💎 ${x.smart} gagnant${x.smart > 1 ? "s" : ""}</span>`;
   if (x.kol && x.kol.length) out += `<span class="chip" title="Traders connus qui ont acheté ce coin : ${esc(x.kol.join(", "))}">👑 ${x.kol_live && x.kol_live.length ? "🔴 " : ""}${esc(x.kol.slice(0,2).join(", "))}${x.kol.length > 2 ? ` +${x.kol.length - 2}` : ""}</span>`;
+  if (x.dev) out += `<span class="chip" title="Coins déjà lancés par le créateur sur pump.fun, et part qui a migré">🧑‍💻 ${x.dev.lances ? `${nfr(x.dev.lances)} coin${x.dev.lances > 1 ? "s" : ""} · ${fr(x.dev.migres_pct, x.dev.migres_pct && x.dev.migres_pct < 10 ? 1 : 0)} % migrés` : "1er coin"}</span>`;
   if (x.linked === "…") out += `<span class="chip c" title="Recherche de portefeuilles financés par la même source">🔗 liés…</span>`;
   else if (typeof x.linked === "number") out += `<span class="chip ${x.linked >= 15 ? "m" : x.linked >= 8 ? "y" : ""}" title="Part détenue par le plus gros groupe de portefeuilles financés par la même source (paquet découpé)">🔗 liés ${fr(x.linked,1)} %</span>`;
   return out;
@@ -1117,7 +1120,7 @@ function decisionCard(d){
       <div class="l1">${symLink(d.mint, d.symbol)}<span class="full">${esc(d.name || "")}</span>${d.source && d.source !== "courbe" ? `<span class="chip c">${esc(d.source)}</span>` : ""}</div>
       <div class="l2"><span>${esc(d.time)}</span>${xLink(d.x_link)}<span>${fmtDur(d.age || 0)} après la création</span></div>
       <div class="why" title="${esc(d.reasons.join(" · "))}">${esc(d.reasons.join(" · "))}</div>
-      ${d.score != null || d.smart || d.kol ? `<div class="chips" style="margin-top:4px">${scoreChips(d)}</div>` : ""}
+      ${d.score != null || d.smart || d.kol || d.dev ? `<div class="chips" style="margin-top:4px">${scoreChips(d)}</div>` : ""}
       ${det ? `<details data-k="${esc(dk)}" ${openDetails.has(dk) ? "open" : ""}><summary>détails de l'analyse</summary><div class="reason" style="margin-top:4px">${det}</div></details>` : ""}
     </div>
     <div class="rt"><div class="vm" title="${d.mcap_now ? "Market cap au moment de la décision → maintenant (mise à jour toutes les 3 s tant que le coin est suivi)" : "Market cap au moment de la décision"}">MC ${d.mcap_now && d.mcap_usd

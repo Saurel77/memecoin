@@ -189,11 +189,19 @@ KOL_FEATURES = [
 ]
 
 
+# Variables candidates (2026.12.31-4) : passé du créateur sur pump.fun (bot/devs.py). Hors FEATURES sans preuve.
+DEV_FEATURES = [
+    ("dev : coins déjà lancés", lambda f: _log1p(f.get("dev_lances"))),
+    ("dev : coins migrés", lambda f: _log1p(f.get("dev_migres"))),
+    ("dev : part de coins migrés", lambda f: None if f.get("dev_lances") is None else (f.get("dev_migres_pct") or 0.0) / 100),
+]
+
+
 def accepted_features(data_dir) -> list:
     """FEATURES + les candidats que l'utilisateur a acceptés (data/signaux.json, bot/signals.py)."""
     from .signals import read_state
     names = set(read_state(data_dir).get("acceptes") or [])
-    return FEATURES + [(n, fn) for n, fn in TWEET_FEATURES + TREND_FEATURES + KOL_FEATURES if n in names]
+    return FEATURES + [(n, fn) for n, fn in TWEET_FEATURES + TREND_FEATURES + KOL_FEATURES + DEV_FEATURES if n in names]
 
 
 # ---------------------------------------------------------------------------- façons de sortir
@@ -355,11 +363,12 @@ def source_of(r: dict) -> str:
 
 
 def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None = None, sits: list | None = None,
-           names: dict | None = None):
+           names: dict | None = None, devs: tuple = ({}, {})):
     """(photos à 20 s, {sortie: résultat net %}, dates[, sources]) pour les coins dont on peut rejouer la trajectoire.
     sources : « direct » (vu par le bot) ou « historique » (reconstitué, tools/historique.py).
     sits : reçoit, par coin, (photo + traders connus présents, {objectif: résultat net %}, contexte du marché), pour
-    bot/situations.py ; `names` : adresse -> trader connu."""
+    bot/situations.py ; `names` : adresse -> trader connu ; `devs` : (passé des créateurs, créateur de chaque coin)."""
+    from .devs import of_row as dev_of_row
     from .kols import of_row
     pols = policies(cfg)
     tgt_pols = target_policies(cfg) if sits is not None else {}
@@ -382,7 +391,8 @@ def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None
             peaks.append(peak_before_stop(pts, pols["standard"]["stop_pct"]))
         if sits is not None:
             nets = {"standard": res["standard"], **{n: replay.simulate(pts, p, costs)["pnl_pct"] for n, p in tgt_pols.items()}}
-            sits.append(({**r["snapshots"][str(DECISION_AGE)], **(of_row(r, names or {}, DECISION_AGE) or {})}, nets,
+            sits.append(({**r["snapshots"][str(DECISION_AGE)], **(of_row(r, names or {}, DECISION_AGE) or {}),
+                          **dev_of_row(r, *devs, DECISION_AGE)}, nets,
                          r.get("context") or {}))
         ys.append(res)
         dates.append(r.get("date", ""))
@@ -617,13 +627,14 @@ class Decider:
         self.margin: float | None = None
         self.explore: float | None = None
         self.peak: dict[str, Linear] = {}
+        self.retrain_asked = False                # nouvelles données importantes : réentraîner sans attendre
         self.plan: dict = {}                      # objectif et bonus par situation (bot/situations.py)
         self.status: dict = {"etat": "en attente de données"}
         self.lock = threading.Lock()
         self._stop = threading.Event()
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
-            by_name = dict(FEATURES + TWEET_FEATURES + TREND_FEATURES + KOL_FEATURES)
+            by_name = dict(FEATURES + TWEET_FEATURES + TREND_FEATURES + KOL_FEATURES + DEV_FEATURES)
             feats = [(n, by_name[n]) for n in d["features"]] if d.get("features") else None
             self.models = {k: Linear(v, feats) for k, v in (d.get("models") or {}).items()}
             self.margin = d.get("margin")
@@ -652,8 +663,8 @@ class Decider:
                     "raison": "pas encore entraînée"}
         name, ev, evs = choose(models, f)
         sit = situations.pick(plan, f, ctx)
-        if sit:                                      # objectif (et bonus) que l'IA a réglés pour cette situation
-            evs = {(sit["cible"] if k == "standard" else k): v + (sit["bonus"] if k == "standard" else 0.0)
+        if sit:                                      # objectif (et bonus ; un malus vaut pour toutes les sorties)
+            evs = {(sit["cible"] if k == "standard" else k): v + (sit["bonus"] if k == "standard" or sit["bonus"] < 0 else 0.0)
                    for k, v in evs.items()}
             name = max(evs, key=evs.get)
             ev = evs[name]
@@ -704,8 +715,11 @@ class Decider:
         from .kols import load_list
         names = {a: w["nom"] for w in load_list(self.dir) for a in w["adresses"]}
         peaks: list = []
+        from .creators import load_creators
+        from .devs import load_index
         sits: list = []
-        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True, peaks=peaks, sits=sits, names=names)
+        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True, peaks=peaks, sits=sits, names=names,
+                                        devs=(load_index(self.dir), load_creators(self.dir)))
         days = sorted({d[:10] for d in dates})
         st = {"coins": len(feats), "jours": len(days), "min_coins": MIN_ROWS, "min_jours": MIN_DAYS,
               "maj": time.strftime("%Y-%m-%d %H:%M"), "sorties": list(EXITS),
@@ -772,8 +786,8 @@ class Decider:
         last = 0.0
         self._stop.wait(30)
         while not self._stop.is_set():
-            if time.time() - last > RETRAIN_SEC or (not self.ready and time.time() - last > 1800):
-                last = time.time()
+            if self.retrain_asked or time.time() - last > RETRAIN_SEC or (not self.ready and time.time() - last > 1800):
+                last, self.retrain_asked = time.time(), False
                 try:
                     self.retrain()
                 except Exception as exc:

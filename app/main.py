@@ -193,6 +193,10 @@ def main():
     from bot.creators import CreatorWatch
     engine.creator_watch = CreatorWatch(data_dir, engine.analyzer.rpc, cfg_getter=lambda: engine.cfg)
     engine.creator_watch.start()
+    from bot.devs import DevWatch           # coins déjà lancés / migrés par le créateur (2026.12.31-4)
+    engine.devs = DevWatch(data_dir, enabled=lambda: bool(getattr(engine.cfg.analysis, "devs", True)))
+    engine.devs.on_done = lambda: setattr(engine.decider, "retrain_asked", True)
+    engine.devs.start()
     from bot.late import LateWatch          # point 5 : achat à 20 s / 90 s / 3 min, comparé seul (2026.12.08-3)
     engine.late_watch = LateWatch(data_dir, cfg_getter=lambda: engine.cfg)
     engine.late_watch.start()
