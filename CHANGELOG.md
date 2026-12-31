@@ -1,22 +1,42 @@
 # Journal des versions
 
-## 2026.12.31-2 — un trader connu dans le coin compte pour l'IA, qui règle seule son objectif
+## 2026.12.31-3 — l'IA choisit son objectif selon la situation ; traders en live ; 25 traders de plus
 
-**Quoi.** Sur les coins de la bonding curve où un trader connu est présent à 20 s, l'IA décide seule, à chaque
-réentraînement (3 h) :
-- son objectif : celui du profil (x1,5), x1,7 ou x2. Elle ne monte que si l'écart est positif avec 95 % de confiance sur
-  les mêmes coins, et revient d'elle-même à x1,5 sinon ;
-- un bonus ou un malus sur l'espérance du coin, selon ce que ces coins ont vraiment donné par rapport à ses prévisions.
-Rien avant 30 coins sur 5 jours. Simulation seulement ; stop, mise et contrôles de sécurité inchangés. Personne n'est copié.
-Visible dans l'onglet Analyse (« Décideur IA ») et dans le détail de chaque décision.
-Corrigé : accepter un signal « trader connu » aurait empêché le bot de redémarrer (version 2026.12.31-1, jamais publiée).
+**Quoi.**
+- À 20 s, l'IA reconnaît la situation du coin : trader connu en live, plusieurs traders connus, trader connu présent, coin
+  déjà au-dessus de 8 000 $, marché actif, marché calme, ou le reste. Pour chacune, à chaque réentraînement (3 h), elle choisit
+  seule entre l'objectif du profil (x1,5), x1,7, x2, x2,5 et x3. Elle ne monte que si le gain est sûr sur les mêmes coins, et
+  revient d'elle-même au profil sinon. Une situation encore trop rare suit la plus proche.
+- Avec un trader connu, elle ajoute aussi un bonus ou un malus à l'espérance du coin, selon ce que ces coins ont donné.
+- Lives Twitch : le bot vérifie toutes les 2 min environ qui est en live (decu, Cented, AlxCooks, Scharo ; DecAPI, gratuit et
+  sans clé). 🔴 sur les coins et dans la carte « Traders connus », où une chaîne peut être donnée avec un nouveau wallet. « On ne
+  sait pas » n'est jamais pris pour « hors ligne ». Kick, X et YouTube : pas de lecture gratuite sans clé.
+- 83 traders (85 adresses) au lieu de 58 : Casino, Scharo, Latuche, Limfork, AlxCooks, Kreo, Loopierr, Doji, Jidn…
+- Simulation seulement ; stop, mise et contrôles de sécurité inchangés. Personne n'est copié.
+- Corrigé : accepter un signal « trader connu » aurait empêché le bot de redémarrer (2026.12.31-1, jamais publiée).
 
-**Pourquoi.** Demandé le 31/12. Sur 47 coins jugeables par l'IA avec un trader connu : x1,5 → −13,3 % net, x1,7 → −7,1 %
-(écart +6,2 pts, IC 95 % +1,2 à +12,6), x2 → −7,3 %. Sur les autres coins, x1,7 ne change rien. Réglages au départ : x1,7 et
-+5,7 pts. Sans ce bonus l'IA n'achetait aucun de ces coins, donc changer l'objectif seul n'aurait rien fait.
-**Limites.** 47 coins, l'écart vient de 11 d'entre eux, et ces coins perdent encore en moyenne. La liste a été faite le 31/12
-avec des traders qui gagnent en ce moment, ce qui embellit le passé. Rejoué jour par jour : résultat de l'IA inchangé
-(−10,6 %), un seul de ces coins acheté. À juger sur les prochains jours.
+**Pourquoi.** Demandé le 31/12. Mesuré sur 3 278 coins jugeables par l'IA :
+- trader connu présent (48 coins) : x1,5 → −13,5 % net, x1,7 → −7,5 %, x2 → −7,6 %, x3 → −18,5 %. Elle part donc à x1,7, bonus +5,5 pts ;
+- ailleurs, aucun objectif plus haut n'est sûr : elle garde x1,5. Avec 5 à 7 jours de données elle montait à tort à x1,7 sur les
+  coins ordinaires (−0,1 pt) : 10 jours exigés sans trader connu ;
+- rejoué jour par jour, le résultat de l'IA ne change pas (−10,6 %) : elle n'achète presque aucun coin avec un trader connu
+  (1 sur 48). Le live n'a pas encore d'historique : il s'apprend à partir de maintenant.
+Les coins au-dessus de 8 000 $ sont à +6,1 % net, mais le gain vient du 07/12 et de deux coins : pas une règle.
+
+## 2026.12.31-2 — copie de decu mesurée aussi quand le bot est éteint
+
+**Quoi.**
+- Au lancement puis toutes les 30 min, le bot relit sur la blockchain ce que decu a fait pendant qu'il était éteint (3 jours
+  en arrière au plus) et refait la même copie fictive qu'en direct : achat ≈ 2 s après lui, vente ≈ 2 s après la sienne,
+  frais compris (`bot/rattrapage.py`). Un coin déjà copié en direct n'est jamais compté deux fois.
+- Carte « Traders connus » : résultat de la copie de decu en SOL à la mise du profil, jour par jour.
+- **Aucun achat du bot ne change**, le solde simulé n'est pas touché. Au plus 1 500 crédits Helius par jour, en plus des
+  3 000 du direct. Coupé par le même réglage (« Suivre les wallets de traders connus »).
+
+**Pourquoi.** Demandé le 31/12 : le PC ne tourne pas 24 h/24 et decu trade une centaine de coins par jour. Sur sa page Cielo du
+31/12 : 3 015 coins en 30 jours, +26,7 %, tenue médiane 19 s. Cielo annonçait environ 200 $ de gain à le copier sur 3 jours,
+alors que l'essai du 31/12 sur 67 allers-retours rapides de traders connus donnait −30 % net par copie : il faut mesurer.
+Un budget limité ne permet pas de lire tous ses coins : ils sont tirés au hasard dans la période, pour ne pas fausser la moyenne.
 
 ## 2026.12.31-1 — traders connus : leurs wallets sont suivis, la copie est mesurée (mode fantôme)
 

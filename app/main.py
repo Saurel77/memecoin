@@ -210,7 +210,13 @@ def main():
     kol_stream = WalletStream(ws_url_from_rpc(rpc_url), queue.Queue(maxsize=20_000)) if rpc_url != PUBLIC_RPC else None
     engine.kols = KolWatch(data_dir, rpc, kol_stream, costs=lambda: costs_from_cfg(engine.cfg),
                            enabled=lambda: bool(getattr(engine.cfg.analysis, "wallets", True)))
+    from bot.lives import LiveWatch                 # qui est en live sur Twitch (2026.12.31-3)
+    engine.kols.lives = LiveWatch(data_dir, engine.kols.channels, enabled=engine.kols.enabled)
+    engine.kols.lives.start()
     engine.kols.start()
+    from bot.rattrapage import CatchUp              # trades de decu faits pendant que le bot était éteint (2026.12.31-2)
+    engine.kols.catchup = CatchUp(engine.kols, rpc)
+    engine.kols.catchup.start()
     logging.getLogger().addHandler(UiLogHandler(engine))
 
     if mode == "live":

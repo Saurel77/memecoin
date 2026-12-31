@@ -550,23 +550,29 @@ async function loadDecider(){
   box.innerHTML = `<div>${on} <b>${esc(r.etat)}</b> — ${r.coins} coins sur ${r.jours} jours${cs.historique ? ` (${nfr(cs.direct)} vus en direct, ${nfr(cs.historique)} de l'historique)` : ""} · entraîné ${esc(r.maj || "")}
       ${r.marge != null ? ` · marge retenue ${p(r.marge)}` : ` · seuil d'exploration ${p(r.seuil_exploration)}`}</div>
     <div class="qsgrp">Validation glissante (chaque jour jugé par un modèle entraîné sur les jours d'avant, résultat net)</div>
-    <table><tr><th>règle d'achat</th><th class="n">trades</th><th class="n">net moyen</th><th class="n">gagnants</th><th class="n">coins du direct</th><th class="n">coins de l'historique</th></tr>${rows}</table>
+    <div style="overflow-x:auto"><table><tr><th>règle d'achat</th><th class="n">trades</th><th class="n">net moyen</th><th class="n">gagnants</th><th class="n">coins du direct</th><th class="n">coins de l'historique</th></tr>${rows}</table></div>
     <div class="reason" style="margin-top:6px">Pour comparer — net moyen si on achetait tous les coins : ${moy || "–"}.</div>
     <div class="qsgrp">Achats de l'IA en simulation (journal)</div>
     <div>${a.trades ? `${a.trades} trades fermés · net ${p(a.pnl_moyen_pct)} en moyenne · ${fr(a.gagnants_pct, 0)} % gagnants · ${fr(a.pnl_sol, 4)} SOL` : "Aucun trade de l'IA fermé pour l'instant."}</div>
     ${expLine(r.experience)}
     ${peakLine(r.sommet)}
-    ${knownLine(r.connu)}`;
+    ${situLine(r.situations)}`;
 }
-function knownLine(k){
-  if (!k) return "";
-  const p = v => v == null ? "–" : (v > 0 ? "+" : "") + fr(v, 1) + " %", pt = v => (v > 0 ? "+" : "") + fr(v, 1) + " pts";
-  const nom = n => n === "standard" ? "l'objectif du profil" : esc(n.replace("connu ", ""));
-  const h = `<div class="qsgrp">Quand un trader connu est dans le coin (réglé par l'IA toute seule)</div>`;
-  if (k.net_standard == null) return h + `<div>${k.coins} / ${k.min_coins} coins : pas encore assez pour en tenir compte.</div>`;
-  return h + `<div>Elle vise <b>${nom(k.sortie)}</b> et ajoute <b>${pt(k.bonus)}</b> à son espérance (${k.coins} coins sur ${k.jours} jours).</div>
-    <div class="reason" style="margin-top:4px">Résultat net moyen de ces coins : objectif du profil ${p(k.net_standard)}${Object.entries(k.essais || {}).map(([n, e]) => ` · ${nom(n)} ${p(e.net)} (écart ${pt(e.gain)}, entre ${fr(e.ic95[0], 1)} et ${fr(e.ic95[1], 1)})`).join("")}.
-    Revu à chaque réentraînement ; le stop et les contrôles de sécurité ne changent pas.</div>`;
+function situLine(p){
+  const sits = p && p.situations;
+  if (!sits) return "";
+  const noms = {connu_live: "Trader connu en live 🔴", connus_2: "Plusieurs traders connus", connu: "Trader connu présent", gros: "Coin déjà au-dessus de 8 000 $",
+    actif: "Marché actif", calme: "Marché calme", normal: "Le reste"};
+  const c = v => v == null ? `<td class="n">–</td>` : `<td class="n ${cls(v)}">${sign(v, 1)} %</td>`;
+  const cible = x => x === "standard" ? "profil" : esc(x);
+  const rows = Object.keys(noms).filter(k => sits[k]).map(k => {
+    const s = sits[k], n = s.net || {};
+    return `<tr><td>${noms[k]}</td><td class="n">${s.coins}</td>${c(n.standard)}${c(s.cible === "standard" ? null : n[s.cible])}<td><b>${cible(s.cible)}</b>${s.assez ? "" : ` <span class="muted">(${k === "connu_live" || k === "connus_2" ? "comme « trader connu »" : "pas assez de coins"})</span>`}</td><td class="n">${s.bonus ? sign(s.bonus, 1) + " pts" : "–"}</td></tr>`;
+  }).join("");
+  return `<div class="qsgrp">Objectif choisi par l'IA selon la situation</div>
+    <div style="overflow-x:auto"><table><tr><th>situation</th><th class="n">coins</th><th class="n" title="Résultat net moyen avec l'objectif du profil">net, objectif du profil</th><th class="n" title="Résultat net moyen, sur les mêmes coins, avec l'objectif qu'elle a choisi">net, objectif choisi</th><th>objectif</th><th class="n" title="Ajouté à l'espérance du coin avant de décider d'acheter">bonus</th></tr>${rows}</table></div>
+    <div class="reason" style="margin-top:4px">Elle compare x1,7, x2, x2,5 et x3 à l'objectif du profil, et ne monte que si le gain est sûr. Revu à chaque réentraînement ;
+      le stop et les contrôles de sécurité ne changent pas.</div>`;
 }
 function peakLine(s){
   if (!s || s.haut_x15_pct == null) return "";
@@ -637,22 +643,37 @@ async function loadWallets(){
     : r.budget_epuise ? "Limite de crédits du jour atteinte : nouvelles copies suspendues jusqu'à minuit."
     : `<b>${r.ecoutes}</b> / ${r.adresses} adresses écoutées · ${r.en_cours} copie(s) en cours`;
   const row = (w, name, last) => `<tr><td>${name}</td><td class="n">${w.copies}</td><td class="n">${w.eux_gagnants == null ? "–" : w.eux_gagnants + " %"}</td><td class="n">${pc(w.eux_moy)}</td><td class="n">${w.copie_gagnants == null ? "–" : w.copie_gagnants + " %"}</td><td class="n"><b>${pc(w.copie_moy)}</b></td><td class="n">${w.tenue_s == null ? "–" : fmtDur(w.tenue_s)}</td><td>${esc(w.verdict)}</td><td>${last}</td></tr>`;
-  const link = w => `<a href="https://solscan.io/account/${esc(w.adresses[0])}" target="_blank" rel="noopener" title="${esc(w.adresses.join(" · "))}">${esc(w.nom)}</a>${w.alerte ? ` <span class="tag rej" title="${esc(w.alerte)}">⚠</span>` : ""}`;
+  const link = w => `<a href="https://solscan.io/account/${esc(w.adresses[0])}" target="_blank" rel="noopener" title="${esc(w.adresses.join(" · "))}">${esc(w.nom)}</a>${w.live ? ` <a href="https://www.twitch.tv/${esc(w.twitch)}" target="_blank" rel="noopener" class="tag rej" title="En live sur Twitch">🔴 live</a>` : ""}${w.alerte ? ` <span class="tag rej" title="${esc(w.alerte)}">⚠</span>` : ""}`;
   const head = `<tr><th>trader</th><th class="n">copies</th><th class="n" title="Part de leurs trades en gain, avant frais">eux : gagnants</th><th class="n" title="Leur résultat moyen par trade, avant frais">eux : moyenne</th><th class="n" title="Part des copies en gain, frais compris">copie : gagnants</th><th class="n" title="Résultat moyen si le bot les avait copiés environ 2 s après, frais compris">copie : moyenne nette</th><th class="n" title="Durée médiane avant qu'ils revendent">tenue</th><th>verdict</th><th></th></tr>`;
   const vus = r.wallets.filter(w => w.copies), autres = r.wallets.filter(w => !w.copies);
   const rm = w => `<button data-rm="${esc(w.nom)}" title="Ne plus suivre ce wallet" aria-label="Ne plus suivre ${esc(w.nom)}">✕</button>`;
+  const lv = r.lives, tl = r.total_live, th = r.total_hors_live;
+  const lives = !lv ? "" : `<div style="margin-top:4px">Lives Twitch (${lv.lues} / ${lv.chaines} chaînes lues) : ${lv.en_live.length ? `🔴 <b>${esc(lv.en_live.join(", "))}</b>` : lv.lues ? "personne en live" : lv.en_pause ? "service injoignable, nouvel essai plus tard" : "lecture en cours…"}`
+    + (tl.copies && th.copies ? ` · copie pendant un live ${pc(tl.copie_moy)} (${tl.copies}), hors live ${pc(th.copie_moy)} (${th.copies})` : "") + `</div>`;
   const warn = r.wallets.filter(w => w.alerte).map(w => `<div class="reason" style="margin-top:6px">⚠ <b>${esc(w.nom)}</b> : ${esc(w.alerte)}.</div>`).join("");
   const open = box.querySelector("details")?.open;
-  box.innerHTML = `<div>${etat}</div>${warn}`
+  const focus = (r.focus ? r.focus.traders : []).map(d => {
+    const usd = solUsd(), sol = v => `<span class="${cls(v)}">${sign(v,3)} SOL${usd ? ` (${sign(v * usd, 2)} $)` : ""}</span>`;
+    const jusq = r.focus.rattrapage.jusqua[d.nom];
+    const info = `Mise de ${fr(r.focus.mise_sol, 2)} SOL par coin, frais compris, sans aucun achat. ${d.rattrapes} copie(s) mesurée(s) après coup, PC éteint`
+      + (jusq ? ` (relu jusqu'au ${new Date(jusq * 1000).toLocaleString("fr-FR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})})` : "")
+      + `. Tous ses coins ne sont pas mesurés : le total ne porte que sur ceux-ci.`;
+    return `<div style="margin-top:12px"><b>Si le bot copiait ${esc(d.nom)}</b> : `
+      + (d.copies ? `<b>${sol(d.sol)}</b> sur ${d.copies} copies · ${d.gagnants} % gagnantes · ${esc(d.verdict)}` : "pas encore de copie mesurée.")
+      + `<div class="reason">${info}</div>`
+      + (d.jours.length ? `<div style="overflow-x:auto;margin-top:6px"><table><tr><th>jour</th><th class="n">copies</th><th class="n">gagnantes</th><th class="n">résultat net</th></tr>${d.jours.map(j => `<tr><td>${esc(j.jour.split("-").reverse().join("/"))}</td><td class="n">${j.copies}</td><td class="n">${j.gagnants} %</td><td class="n">${sol(j.sol)}</td></tr>`).join("")}</table></div>` : "")
+      + `</div>`;
+  }).join("");
+  box.innerHTML = `<div>${etat}</div>${lives}${focus}${warn}`
     + (vus.length ? `<div style="overflow-x:auto;margin-top:8px"><table>${head}${row(t, "<b>Tous</b>", "")}${vus.map(w => row(w, link(w), rm(w))).join("")}</table></div>` : `<div class="empty">Pas encore de copie terminée.</div>`)
     + (autres.length ? `<details style="margin-top:8px" ${open ? "open" : ""}><summary>${autres.length} wallets suivis sans copie pour l'instant</summary><div class="kwlist">${autres.map(w => `<span class="chip">${link(w)} ${rm(w)}</span>`).join(" ")}</div></details>` : "")
-    + `<div class="kwadd"><input id="kwNom" placeholder="nom" aria-label="Nom du trader" maxlength="30" style="width:130px"><input id="kwAdr" placeholder="adresse Solana du wallet" aria-label="Adresse Solana" style="flex:1;min-width:220px"><button id="kwAdd">Ajouter</button></div>`;
+    + `<div class="kwadd"><input id="kwNom" placeholder="nom" aria-label="Nom du trader" maxlength="30" style="width:130px"><input id="kwAdr" placeholder="adresse Solana du wallet" aria-label="Adresse Solana" style="flex:1;min-width:220px"><input id="kwTw" placeholder="chaîne Twitch (facultatif)" aria-label="Chaîne Twitch, facultatif" maxlength="60" style="width:190px"><button id="kwAdd">Ajouter</button></div>`;
   const send = async body => {
     const [st, res] = await api("/api/wallets", body);
     if (st !== 200) alert((res.errors || ["Erreur"]).join(" "));
     else loadWallets();
   };
-  $("#kwAdd").onclick = () => send({nom: $("#kwNom").value, adresse: $("#kwAdr").value});
+  $("#kwAdd").onclick = () => send({nom: $("#kwNom").value, adresse: $("#kwAdr").value, twitch: $("#kwTw").value});
   box.querySelectorAll("button[data-rm]").forEach(b => b.onclick = () => { if (confirm(`Ne plus suivre ${b.dataset.rm} ?`)) send({retirer: b.dataset.rm}); });
 }
 async function loadAnalysis(){
@@ -1022,7 +1043,7 @@ function scoreChips(x){
   let out = "";
   if (x.score != null) out += `<span class="chip ${x.score >= 0.4 ? "" : x.score >= 0.2 ? "y" : "m"}" title="Score appris (mode fantôme, n'achète pas) : chances estimées d'atteindre l'objectif avant le stop">🧠 ${fr(x.score * 100, 0)} %</span>`;
   if (x.smart) out += `<span class="chip" title="Portefeuilles qui achètent souvent tôt les coins gagnants">💎 ${x.smart} gagnant${x.smart > 1 ? "s" : ""}</span>`;
-  if (x.kol && x.kol.length) out += `<span class="chip" title="Traders connus qui ont acheté ce coin : ${esc(x.kol.join(", "))}">👑 ${esc(x.kol.slice(0,2).join(", "))}${x.kol.length > 2 ? ` +${x.kol.length - 2}` : ""}</span>`;
+  if (x.kol && x.kol.length) out += `<span class="chip" title="Traders connus qui ont acheté ce coin : ${esc(x.kol.join(", "))}">👑 ${x.kol_live && x.kol_live.length ? "🔴 " : ""}${esc(x.kol.slice(0,2).join(", "))}${x.kol.length > 2 ? ` +${x.kol.length - 2}` : ""}</span>`;
   if (x.linked === "…") out += `<span class="chip c" title="Recherche de portefeuilles financés par la même source">🔗 liés…</span>`;
   else if (typeof x.linked === "number") out += `<span class="chip ${x.linked >= 15 ? "m" : x.linked >= 8 ? "y" : ""}" title="Part détenue par le plus gros groupe de portefeuilles financés par la même source (paquet découpé)">🔗 liés ${fr(x.linked,1)} %</span>`;
   return out;

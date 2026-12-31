@@ -62,7 +62,7 @@ class SignalTest(unittest.TestCase):
         w._note(MINT, "decu", True, 2.0, time.time())
         f = w.features(MINT, [(DECU, "buy", 2.0), ("inconnu", "buy", 9.0), (DECU, "sell", 1.0)])
         self.assertEqual((f["kol_n"], f["kol_sol"], f["kol_vendu"], f["kol_noms"]), (1, 2.0, 1, ["decu"]))
-        for _name, fn in decider.KOL_FEATURES:
+        for _name, fn in decider.KOL_FEATURES[:3]:      # le 4e (en live) : tests/test_situations.py
             self.assertIsNotNone(fn(f))
             self.assertIsNone(fn({}))                   # coin d'avant la mesure : inconnu, pas zéro
 

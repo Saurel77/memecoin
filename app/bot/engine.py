@@ -925,17 +925,20 @@ class Engine:
         f["regles"] = {"buy": "achat", "reject": "rejet", "wait": "attente"}.get(ev.decision, ev.decision)
         if ev.decision != "buy":
             f["regles_raisons"] = list(ev.reasons[:3])
-        d = self.decider.decide(f)
+        d = self.decider.decide(f, self.market.current())
         f["ia"] = {k: d.get(k) for k in ("buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration",
-                                         "sommet", "connu")}
+                                         "sommet", "situation")}
         ev.details["IA"] = (f"sortie « {d['sortie']} », espérance {d['esperance']:+.1f} %"
                             + (f" ({d['mode']})" if d["mode"] else ""))
-        k = d.get("connu")
+        k = d.get("situation")
         if k:
-            from .decider import KOL_EXITS
-            tp = (KOL_EXITS.get(k["sortie"]) or {}).get("take_profit_multiple", self.cfg.exit.take_profit_multiple)
-            ev.details["Trader connu"] = (f"{', '.join(k['noms'])} · l'IA ajoute {k['bonus']:+.1f} pts et vise "
-                                          f"x{tp:g} en sortie standard").replace(".", ",")
+            from .situations import TARGETS
+            tp = (TARGETS.get(k["cible"]) or {}).get("take_profit_multiple", self.cfg.exit.take_profit_multiple)
+            who = f.get("kol_noms") or []
+            live = f.get("kol_live_noms") or []
+            ev.details["Situation"] = (k["nom"] + (f" ({', '.join(n + (' 🔴' if n in live else '') for n in who)})" if who else "")
+                                       + f" · objectif x{tp:g}".replace(".", ",")
+                                       + (f" · {k['bonus']:+.1f} pts".replace(".", ",") if k["bonus"] else ""))
         ev.details["Règles (fantôme)"] = f["regles"]
         s = d.get("sommet")
         if s:                                      # avis seulement : ne change ni l'achat ni la vente
@@ -1320,7 +1323,7 @@ class Engine:
         f = self._safe_features(t)
         entry["score"], entry["smart"] = f.get("shadow_score"), f.get("smart")
         if f.get("kol_noms"):
-            entry["kol"] = f["kol_noms"]
+            entry["kol"], entry["kol_live"] = f["kol_noms"], f.get("kol_live_noms")
         self.screened.appendleft(entry)
         self._log_decision(entry)
         self._track(t, "écarté", reasons, f)
@@ -1453,12 +1456,12 @@ class Engine:
     def _live_score(self, t: TokenState) -> tuple:
         """Score fantôme d'un token suivi (recalculé au plus toutes les 2 s)."""
         if self.learner is None:
-            return (None, None, None)
+            return (None, None, None, None)
         c = self._score_cache.get(t.mint)
         if c and time.time() - c[0] < 2:
             return c[1:]
         f = self._features(t)
-        res = (f.get("shadow_score"), f.get("smart"), f.get("kol_noms"))
+        res = (f.get("shadow_score"), f.get("smart"), f.get("kol_noms"), f.get("kol_live_noms"))
         self._score_cache[t.mint] = (time.time(), *res)
         if len(self._score_cache) > 500:
             for m in list(self._score_cache)[:250]:
@@ -1514,7 +1517,7 @@ class Engine:
             "decision": decision, "reasons": reasons[:4], "details": details,
             "age": round(t.age_sec), "name": t.name, "image": t.image, "x_link": t.social_link,
             "score": f.get("shadow_score"), "smart": f.get("smart"),
-            "kol": f.get("kol_noms"),
+            "kol": f.get("kol_noms"), "kol_live": f.get("kol_live_noms"),
             "_ts": time.time(), "_curve": t.bonding_curve_key, "_migrated": bool(t.migrated or t.source != "bonding"),
         })
 
@@ -1865,7 +1868,7 @@ class Engine:
                 "snipe": self._is_snipe(t),
                 "linked": (None if t.linked is None else "…" if t.linked == "pending"
                            else (t.linked.max_group_pct if t.linked.ok else "?")),
-                **dict(zip(("score", "smart", "kol"), self._live_score(t))),
+                **dict(zip(("score", "smart", "kol", "kol_live"), self._live_score(t))),
             })
         equity = p.equity_sol()
         blk = [b for b in self.portfolio.buy_blockers() if "position" not in b]

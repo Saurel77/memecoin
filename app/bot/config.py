@@ -307,8 +307,9 @@ SCHEMA: list[S] = [
           "aucune décision ne change. Si FxTwitter ne répond pas, le bot continue sans.", advanced=True),
         F("wallets", True, "Suivre les wallets de traders connus",
           "Le bot écoute les achats et ventes de traders connus (decu, Cupsey, Cented…) et mesure ce qu'aurait donné la "
-          "copie de leurs trades, frais compris. Il ne les copie pas ; leur présence sert d'indice à l'IA. Consomme au plus "
-          "3 000 crédits Helius par jour.", advanced=True),
+          "copie de leurs trades, frais compris. Il ne les copie pas ; leur présence, et leur live Twitch s'il y en a un, "
+          "servent d'indices à l'IA. Les trades de decu faits pendant que le bot était éteint sont relus après coup. "
+          "Consomme au plus 4 500 crédits Helius par jour (3 000 en direct, 1 500 pour le rattrapage).", advanced=True),
         F("observe_during_position", True, "Continuer d'observer pendant une position (sans acheter)",
           "Quand une position est ouverte et que « Continuer à chercher pendant une position » est désactivé, le bot "
           "continue quand même d'analyser les nouveaux coins de la bonding curve, sans jamais les acheter : ils sont "

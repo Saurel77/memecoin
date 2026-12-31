@@ -30,7 +30,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import guardrails, replay
+from . import guardrails, replay, situations
 
 log = logging.getLogger(__name__)
 
@@ -63,19 +63,6 @@ EXITS: dict[str, dict] = {
     "coureur": {"take_profit_multiple": 2.0, "take_profit_mode": "mise", "stop_loss_pct": 25.0,
                 "trailing_stop_pct": 35.0},
 }
-
-# Coins où un trader connu est présent (bot/kols.py), 2026.12.31-2 : l'IA règle SEULE deux choses à chaque
-# réentraînement, à partir de ces coins-là (demande de l'utilisateur : « c'est à elle de gérer toute seule »).
-# 1. L'objectif de la sortie « standard » : celui du profil, sauf si un objectif plus haut a fait mieux sur les MÊMES coins
-#    (écart moyen, IC 95 % par jours entiers au-dessus de zéro). Elle revient d'elle-même à celui du profil sinon.
-# 2. Un bonus (ou malus) sur l'espérance : écart moyen entre leur vrai résultat et ce que l'IA prévoyait sur des jours jamais
-#    vus, réduit tant qu'il y a peu de coins (n / (n + KOL_SHRINK)).
-# Le stop, la mise et les contrôles de sécurité ne bougent pas.
-KOL_EXITS: dict[str, dict] = {"connu x1,7": {"take_profit_multiple": 1.7}, "connu x2": {"take_profit_multiple": 2.0}}
-KOL_MIN = 30                      # coins avec un trader connu avant tout réglage
-KOL_MIN_DAYS = 5
-KOL_SHRINK = 30
-KOL_BONUS_CAP = 15.0
 
 # Communs à toutes les sorties de l'IA : seules les règles rejouables (objectif, stop, trailing, paliers, « ne décolle
 # pas », durée max) et les sorties de sécurité (créateur qui vend, gros holder, liquidité) s'appliquent. La sortie
@@ -198,6 +185,7 @@ KOL_FEATURES = [
     ("trader connu : combien ont acheté", lambda f: _log1p(f.get("kol_n"))),
     ("trader connu : SOL achetés", lambda f: _log1p(f.get("kol_sol"))),
     ("trader connu : revend déjà", lambda f: _log1p(f.get("kol_vendu"))),
+    ("trader connu : en live", lambda f: _log1p(f.get("kol_live"))),
 ]
 
 
@@ -211,7 +199,7 @@ def accepted_features(data_dir) -> list:
 # ---------------------------------------------------------------------------- façons de sortir
 def exit_overrides(cfg, name: str) -> dict:
     """Changements de sortie autorisés par les garde-fous (le stop ne peut que se resserrer)."""
-    ov = {f"exit.{k}": v for k, v in {**AI_EXIT_COMMON, **{**EXITS, **KOL_EXITS}.get(name, {})}.items()}
+    ov = {f"exit.{k}": v for k, v in {**AI_EXIT_COMMON, **{**EXITS, **situations.TARGETS}.get(name, {})}.items()}
     ok, _ = guardrails.filter_overrides(cfg, ov)
     return {k.split(".", 1)[1]: v for k, v in ok.items()}
 
@@ -233,9 +221,9 @@ def policies(cfg) -> dict[str, dict]:
     return {name: replay.policy_from_cfg(exit_cfg(cfg, name)) for name in EXITS}
 
 
-def kol_policies(cfg) -> dict[str, dict]:
+def target_policies(cfg) -> dict[str, dict]:
     """Objectifs plus hauts que celui du profil seulement."""
-    return {n: replay.policy_from_cfg(exit_cfg(cfg, n)) for n, ov in KOL_EXITS.items()
+    return {n: replay.policy_from_cfg(exit_cfg(cfg, n)) for n, ov in situations.TARGETS.items()
             if ov["take_profit_multiple"] > cfg.exit.take_profit_multiple}
 
 
@@ -366,15 +354,15 @@ def source_of(r: dict) -> str:
     return "historique" if r.get("source") == "historique" else "direct"
 
 
-def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None = None, known: list | None = None,
+def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None = None, sits: list | None = None,
            names: dict | None = None):
     """(photos à 20 s, {sortie: résultat net %}, dates[, sources]) pour les coins dont on peut rejouer la trajectoire.
     sources : « direct » (vu par le bot) ou « historique » (reconstitué, tools/historique.py).
-    known : reçoit, par coin, {sortie: résultat net %} de « standard » et des KOL_EXITS si un trader connu (`names` :
-    adresse -> nom) y était à 20 s, sinon None."""
+    sits : reçoit, par coin, (photo + traders connus présents, {objectif: résultat net %}, contexte du marché), pour
+    bot/situations.py ; `names` : adresse -> trader connu."""
     from .kols import of_row
     pols = policies(cfg)
-    kol_pols = kol_policies(cfg) if known is not None else {}
+    tgt_pols = target_policies(cfg) if sits is not None else {}
     costs = replay.costs_from_cfg(cfg)
     feats, ys, dates, srcs = [], [], [], []
     for r in rows:
@@ -392,10 +380,10 @@ def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None
         feats.append(r["snapshots"][str(DECISION_AGE)])
         if peaks is not None:
             peaks.append(peak_before_stop(pts, pols["standard"]["stop_pct"]))
-        if known is not None:
-            k = of_row(r, names or {}, DECISION_AGE)
-            known.append({"standard": res["standard"], **{n: replay.simulate(pts, p, costs)["pnl_pct"]
-                                                          for n, p in kol_pols.items()}} if k and k["kol_n"] else None)
+        if sits is not None:
+            nets = {"standard": res["standard"], **{n: replay.simulate(pts, p, costs)["pnl_pct"] for n, p in tgt_pols.items()}}
+            sits.append(({**r["snapshots"][str(DECISION_AGE)], **(of_row(r, names or {}, DECISION_AGE) or {})}, nets,
+                         r.get("context") or {}))
         ys.append(res)
         dates.append(r.get("date", ""))
         srcs.append(source_of(r))
@@ -416,36 +404,18 @@ def choose(models: dict[str, Linear], f: dict) -> tuple[str, float, dict]:
     return best, evs[best], evs
 
 
-def fit_known(feats: list[dict], ys: list[dict], known: list, dates: list[str], features: list | None = None,
-              min_train: int = 100) -> dict:
-    """Réglages propres aux coins où un trader connu est présent : {"coins", "jours", "sortie", "bonus", "essais"}."""
-    idx = [i for i, k in enumerate(known) if k]
-    days = {dates[i][:10] for i in idx}
-    out = {"coins": len(idx), "jours": len(days), "min_coins": KOL_MIN, "sortie": "standard", "bonus": 0.0, "essais": {}}
-    if len(idx) < KOL_MIN or len(days) < KOL_MIN_DAYS:
-        return out
-    mean = lambda name: round(sum(known[i][name] for i in idx) / len(idx), 1)    # noqa: E731
-    out["net_standard"] = mean("standard")
-    best = 0.0
-    for name in [n for n in known[idx[0]] if n != "standard"]:
-        gain = defaultdict(list)
-        for i in idx:
-            gain[dates[i][:10]].append(known[i][name] - known[i]["standard"])
-        lo, hi = (round(v / len(idx), 1) for v in replay.bootstrap_ci(gain, level=0.95))
-        out["essais"][name] = {"net": mean(name), "gain": round(mean(name) - out["net_standard"], 1), "ic95": [lo, hi]}
-        if lo > best:                                # le gain le plus sûr, pas le plus gros
-            best, out["sortie"] = lo, name
-    gaps = []
-    for day in sorted(days):
+def fit_situations(feats: list[dict], ys: list[dict], sits: list, dates: list[str], features: list | None = None,
+                   min_train: int = 100) -> dict:
+    """Réglages par situation (bot/situations.py) ; le bonus se mesure contre un modèle des jours d'avant."""
+    def predict_before(day, idx):
         train = [i for i, d in enumerate(dates) if d[:10] < day]
         if len(train) < min_train:
-            continue
-        m = fit_ridge([feats[i] for i in train], [_clip(ys[i]["standard"]) for i in train], features=features)
-        gaps += [_clip(known[i][out["sortie"]]) - m.predict(feats[i]) for i in idx if dates[i][:10] == day]
-    if len(gaps) >= KOL_MIN:
-        bonus = sum(gaps) / (len(gaps) + KOL_SHRINK)
-        out["bonus"] = round(max(-KOL_BONUS_CAP, min(KOL_BONUS_CAP, bonus)), 1)
-    return out
+            return None
+        if day not in cache:
+            cache[day] = fit_ridge([feats[i] for i in train], [_clip(ys[i]["standard"]) for i in train], features=features)
+        return [cache[day].predict(feats[i]) for i in idx]
+    cache: dict[str, Linear] = {}
+    return situations.fit([s[0] for s in sits], [s[1] for s in sits], [s[2] for s in sits], dates, predict_before)
 
 
 def explore_threshold(models: dict[str, Linear], feats: list[dict]) -> float:
@@ -647,7 +617,7 @@ class Decider:
         self.margin: float | None = None
         self.explore: float | None = None
         self.peak: dict[str, Linear] = {}
-        self.known: dict = {}                     # réglages des coins où un trader connu est présent (fit_known)
+        self.plan: dict = {}                      # objectif et bonus par situation (bot/situations.py)
         self.status: dict = {"etat": "en attente de données"}
         self.lock = threading.Lock()
         self._stop = threading.Event()
@@ -658,7 +628,7 @@ class Decider:
             self.models = {k: Linear(v, feats) for k, v in (d.get("models") or {}).items()}
             self.margin = d.get("margin")
             self.explore = d.get("explore")
-            self.known = d.get("connu") or {}
+            self.plan = d.get("situations") or {}
             self.status = d.get("status") or self.status
             self.peak = {k: Linear(v, feats) for k, v in (d.get("sommet") or {}).items()}
             if set(self.models) != set(EXITS) or not all(m.ready for m in self.models.values()):
@@ -672,30 +642,28 @@ class Decider:
     def ready(self) -> bool:
         return bool(self.models)
 
-    def decide(self, f: dict) -> dict:
+    def decide(self, f: dict, ctx: dict | None = None) -> dict:
         """{"buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration"} pour une photo à 20 s.
         mode : « rentable » (espérance > marge validée) ou « exploration » (parmi les mieux classés)."""
         with self.lock:
-            models, margin, explore, peak, known = self.models, self.margin, self.explore, self.peak, self.known
+            models, margin, explore, peak, plan = self.models, self.margin, self.explore, self.peak, self.plan
         if not models:
             return {"buy": False, "mode": None, "sortie": None, "esperance": None, "toutes": {}, "marge": margin,
                     "raison": "pas encore entraînée"}
         name, ev, evs = choose(models, f)
-        kol = None
-        if f.get("kol_n") and known.get("sortie"):   # trader connu présent : objectif et espérance réglés par l'IA
-            target = known["sortie"] if known["sortie"] in KOL_EXITS else "standard"
-            evs = {(target if k == "standard" else k): v + (known["bonus"] if k == "standard" else 0.0)
+        sit = situations.pick(plan, f, ctx)
+        if sit:                                      # objectif (et bonus) que l'IA a réglés pour cette situation
+            evs = {(sit["cible"] if k == "standard" else k): v + (sit["bonus"] if k == "standard" else 0.0)
                    for k, v in evs.items()}
             name = max(evs, key=evs.get)
             ev = evs[name]
-            kol = {"noms": f.get("kol_noms") or [], "sortie": target, "bonus": known["bonus"]}
         mode = None
         if margin is not None:
             mode = "rentable" if ev > margin else None
         elif explore is not None and ev >= explore:
             mode = "exploration"
         return {"buy": mode is not None, "mode": mode, "sortie": name, "esperance": round(ev, 1),
-                "sommet": predict_peak(peak, f) if peak else None, "connu": kol,
+                "sommet": predict_peak(peak, f) if peak else None, "situation": sit,
                 "toutes": {k: round(v, 1) for k, v in evs.items()}, "marge": margin,
                 "seuil_exploration": None if explore is None else round(explore, 1)}
 
@@ -736,8 +704,8 @@ class Decider:
         from .kols import load_list
         names = {a: w["nom"] for w in load_list(self.dir) for a in w["adresses"]}
         peaks: list = []
-        known: list = []
-        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True, peaks=peaks, known=known, names=names)
+        sits: list = []
+        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True, peaks=peaks, sits=sits, names=names)
         days = sorted({d[:10] for d in dates})
         st = {"coins": len(feats), "jours": len(days), "min_coins": MIN_ROWS, "min_jours": MIN_DAYS,
               "maj": time.strftime("%Y-%m-%d %H:%M"), "sorties": list(EXITS),
@@ -758,7 +726,7 @@ class Decider:
         models = fit_all(feats, ys, used)
         peak = fit_peak(feats, peaks, used)
         st["sommet"] = peak_report(feats, peaks, dates, used)
-        st["connu"] = kol = fit_known(feats, ys, known, dates, used)
+        st["situations"] = plan = fit_situations(feats, ys, sits, dates, used)
         explore = None if margin is not None else explore_threshold(models, feats)
         best_rows = wf.get(margin if margin is not None else MARGINS[0]) or []
         by_exit = defaultdict(int)
@@ -778,11 +746,11 @@ class Decider:
         })
         with self.lock:
             self.models, self.margin, self.explore, self.status = models, margin, explore, st
-            self.peak, self.known = peak, kol
+            self.peak, self.plan = peak, plan
         try:
             self.path.write_text(json.dumps({"models": {k: m.to_dict() for k, m in models.items()},
                                              "margin": margin, "explore": explore, "status": st,
-                                             "features": [n for n, _ in used], "connu": kol,
+                                             "features": [n for n, _ in used], "situations": plan,
                                              "sommet": {k: m.to_dict() for k, m in peak.items()}},
                                             ensure_ascii=False), encoding="utf-8")
         except OSError:
