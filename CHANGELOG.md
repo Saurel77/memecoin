@@ -1,5 +1,20 @@
 # Journal des versions
 
+## 2026.12.31-5 — les coins migrés se mettent en pause quand ils perdent
+
+**Quoi.** Tant que les 30 derniers coins migrés qui remplissaient les critères auraient perdu de l'argent (frais
+compris), le bot les suit sans les acheter (« non acheté : migrés en pause »). Il reprend seul quand leur moyenne
+redevient positive. Réglage « Pause automatique quand les migrés perdent » (tokens migrés), activé par défaut. Rien
+d'autre ne change : courbe, IA, stop, mise et contrôles de sécurité.
+
+**Pourquoi.** Demandé le 31/12 (améliorer les conditions d'achat). 236 trades de coins migrés depuis le 29/11 :
+perte chaque semaine, −10,9 % en moyenne, −1,56 SOL simulés ; −5,8 % encore depuis le 28/12. Les critères fixes ne
+trient pas : depuis le 29/12 au soir, achetés −6,3 % et rejetés −6,6 % (68 coins). Appliquée au passé, sans rien
+connaître d'avance, la pause aurait évité 205 trades qui ont perdu 0,86 SOL (avec 10, 20 ou 50 coins au lieu de 30 :
+de 0,66 à 1,03 SOL). Éviter une perte n'est pas gagner : le bot fera surtout moins de trades.
+**Aussi essayé, rien d'adopté.** Acheter des coins refusés (tous les motifs perdent, aucun jour sur 7 n'est positif
+pour les principaux) ; passé du créateur comme variable de l'IA (+0,5 pt au mieux, pas prouvé).
+
 ## 2026.12.31-4 — le passé du créateur compte : coins déjà lancés et part de coins migrés
 
 **Quoi.**

@@ -1048,11 +1048,22 @@ class Engine:
             if again:
                 return [again]
         blockers = self.portfolio.buy_blockers()
-        if t is not None and (t.migrated or t.source != "bonding") and self.cfg.migrated.observe_only:
-            blockers = ["coin migré : observation seulement (réglage)"] + blockers
+        if t is not None and (t.migrated or t.source != "bonding"):
+            if self.cfg.migrated.observe_only:
+                blockers = ["coin migré : observation seulement (réglage)"] + blockers
+            else:
+                brake = self._migrated_brake()
+                if brake:
+                    blockers = [f"migrés en pause : les {brake[0]} derniers auraient perdu "
+                                f"{-brake[1]:.1f} % en moyenne"] + blockers
         if not blockers and self.observe_only():
             blockers = ["position ouverte : observation seulement"]
         return blockers
+
+    def _migrated_brake(self) -> tuple[int, float] | None:
+        if not self.cfg.migrated.auto_brake or self.outcomes is None:
+            return None
+        return self.outcomes.migrated_brake()
 
     def _after_buy_cleanup(self):
         """Position ouverte (sans « continuer à chercher ») : soit on arrête d'observer, soit on garde les coins de
