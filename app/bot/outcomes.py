@@ -162,6 +162,16 @@ def load_results(data_dir: Path, with_catchup: bool = True) -> list[dict]:
     return rows
 
 
+BRAKE_COINS = 30            # coins migrés « aux critères » regardés par la pause automatique
+
+
+def migrated_eligible(r: dict) -> bool:
+    """Coin migré qui remplissait les critères (acheté ou non), prix suivi dans le pool (depuis 2026.12.29-1 ;
+    avant, la référence DexScreener était en retard et le résultat n'est pas fiable)."""
+    return (r.get("source") == "migré" and r.get("decision") in ("ACHAT", "non acheté")
+            and bool(r.get("fine_path")) and (r.get("net") or {}).get("pnl_pct") is not None)
+
+
 class OutcomeTracker:
     def __init__(self, data_dir: Path, horizon_min: float = 30, enabled: bool = True,
                  client: RateLimitedClient | None = None):
@@ -177,6 +187,7 @@ class OutcomeTracker:
         self.recent: dict[str, dict] = {}          # mint -> dernier résultat (pour l'interface)
         self.errors = deque(maxlen=20)
         self.dropped_dead = 0
+        self.migrated_nets: deque[float] = deque(maxlen=BRAKE_COINS)
         self._stop = threading.Event()
         self._load()
 
@@ -190,7 +201,15 @@ class OutcomeTracker:
             pass
         try:
             with open(self.results_path, encoding="utf-8") as fh:
-                for line in deque(fh, maxlen=2000):
+                last: deque[str] = deque(maxlen=2000)
+                for line in fh:
+                    last.append(line)
+                    if "migré" in line:                   # tout le fichier : ces coins sont peu nombreux
+                        try:
+                            self._note_migrated(json.loads(line))
+                        except ValueError:
+                            pass
+                for line in last:
                     try:
                         r = json.loads(line)
                         self.recent[r["mint"]] = r
@@ -198,6 +217,17 @@ class OutcomeTracker:
                         continue
         except OSError:
             pass
+
+    def _note_migrated(self, r: dict):
+        if migrated_eligible(r):
+            self.migrated_nets.append(r["net"]["pnl_pct"])
+
+    def migrated_brake(self) -> tuple[int, float] | None:
+        """(nombre de coins, résultat net moyen en %) si les derniers migrés « aux critères » auraient perdu."""
+        nets = list(self.migrated_nets)
+        if len(nets) < BRAKE_COINS or sum(nets) > 0:
+            return None
+        return len(nets), sum(nets) / len(nets)
 
     def _save_pending(self):
         try:
@@ -333,6 +363,7 @@ class OutcomeTracker:
                     fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
             except OSError:
                 pass
+            self._note_migrated(entry)
             with self.lock:
                 self.recent[p.mint] = entry
                 while len(self.recent) > 5000:                    # mémoire bornée

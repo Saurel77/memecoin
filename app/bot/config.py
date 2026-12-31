@@ -150,6 +150,9 @@ SCHEMA: list[S] = [
         F("observe_only", False, "Observer sans acheter",
           "Activé = le bot analyse et suit toujours les coins migrés, mais n'en achète aucun. L'IA ne décide que sur la "
           "bonding curve : ces achats-là viennent des critères fixes ci-dessous."),
+        F("auto_brake", True, "Pause automatique quand les migrés perdent",
+          "Activé = tant que les 30 derniers coins migrés qui remplissaient les critères auraient perdu de l'argent "
+          "(frais compris), le bot les suit sans les acheter. Il reprend seul quand leur moyenne redevient positive."),
         F("observe_sec", 45, "Durée d'observation avant décision", min=5, max=1800, unit="s"),
         F("max_watch_sec", 120, "Durée max de surveillance", min=10, max=7200, unit="s"),
         F("min_liquidity_usd", 8000.0, "Liquidité minimum", "En dessous, le token est rejeté immédiatement.",
