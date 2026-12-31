@@ -1,5 +1,25 @@
 # Journal des versions
 
+## 2026.12.31-4 — le passé du créateur compte : coins déjà lancés et part de coins migrés
+
+**Quoi.**
+- Pour chaque coin observé, le bot lit sur pump.fun (gratuit, sans clé, sans crédits Helius) combien de coins le créateur a
+  déjà lancés et combien ont migré. Affiché sur les coins (🧑‍💻) et dans le détail des décisions.
+- L'IA range le créateur dans une classe : premier coin ; 1 à 4 coins sans migration ; 5 coins ou plus sans migration ; moins de
+  10 % de migrés ; 10 % ou plus ; au moins la moitié sur 10 coins ou plus. Pour chacune, à chaque réentraînement, elle mesure le
+  résultat net et règle un bonus ou un malus sur le coin, et l'objectif de vente. Un malus peut empêcher un achat. Rien ne bouge
+  avant 30 coins sur 5 jours et un écart net (IC 90 %).
+- Rattrapage : les ≈ 2 980 créateurs des coins déjà jugés sont lus une fois, en tâche de fond (moins d'une heure environ), puis
+  l'IA se réentraîne aussitôt. On ne compte que les coins lancés avant le coin jugé.
+- Simulation seulement ; stop, mise et contrôles de sécurité inchangés. Réglage avancé « Lire le passé des créateurs ».
+
+**Pourquoi.** Demandé le 31/12. Avec les seuls coins vus par le bot, on ne peut pas juger : 8 coins jugés dont le créateur avait
+un coin migré connu, d'où la lecture sur pump.fun. Vérifié le 31/12 : 8 coins migrés retrouvés sur 10 sont bien marqués migrés,
+les 2 autres créateurs n'ont plus de coin listé. Sur 56 coins pris au hasard, environ la moitié des créateurs lancent leur premier
+coin et moins de 1 sur 10 en a déjà fait migrer un. Un taux élevé n'est pas forcément bon : un créateur a 65 coins migrés sur 65,
+d'où une classe à part. Contrôle : avec un passé tiré au hasard, l'IA ne change aucun réglage.
+**Limites.** Effet pas encore connu. Au-delà de 200 coins, le nombre de migrés est un minimum. pump.fun retire des coins morts.
+
 ## 2026.12.31-3 — l'IA choisit son objectif selon la situation ; traders en live ; 25 traders de plus
 
 **Quoi.**

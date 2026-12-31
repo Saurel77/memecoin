@@ -18,7 +18,7 @@ def evaluate(rows: list[dict], cfg) -> dict:
     used, src = V.union_rows([], rows)
     out = {}
     for key, variables in (("tw_type", decider.TWEET_FEATURES), ("tend_terme", decider.TREND_FEATURES),
-                           ("kol_n", decider.KOL_FEATURES)):
+                           ("kol_n", decider.KOL_FEATURES), ("dev_lances", decider.DEV_FEATURES)):
         def measured(r, age, key=key):
             return {} if key in ((r.get("snapshots") or {}).get(str(age)) or {}) else None
         res = V.test_singles(used, src, cfg, measured, variables)

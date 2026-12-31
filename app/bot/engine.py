@@ -78,6 +78,7 @@ class Engine:
         self.signals = None                             # réévaluation des signaux candidats (bot/signals.py)
         self.tweets = None                              # tweet rattaché au coin, mode fantôme (bot/tweets.py)
         self.kols = None                                # wallets de traders connus, mode fantôme (bot/kols.py)
+        self.devs = None                                # coins déjà lancés / migrés par le créateur (bot/devs.py)
         self._exit_cfgs: dict = {}                      # réglages de sortie par façon de sortir de l'IA (cache)
         self._score_cache: dict[str, tuple] = {}        # mint -> (horodatage, score, portefeuilles gagnants)
         self.mayhem_mints: dict[str, float] = {}       # coins lancés en Mayhem mode (pour écarter aussi leur migration)
@@ -939,6 +940,11 @@ class Engine:
             ev.details["Situation"] = (k["nom"] + (f" ({', '.join(n + (' 🔴' if n in live else '') for n in who)})" if who else "")
                                        + f" · objectif x{tp:g}".replace(".", ",")
                                        + (f" · {k['bonus']:+.1f} pts".replace(".", ",") if k["bonus"] else ""))
+        if "dev_lances" in f:
+            n, m = f["dev_lances"], f["dev_migres"]
+            dv = (k or {}).get("dev") or {}
+            ev.details["Créateur"] = ("premier coin" if not n else f"{n} coin(s) déjà lancé(s), {m} migré(s) ({f['dev_migres_pct']:g} %)"
+                                      ).replace(".", ",") + (f" · {dv['bonus']:+.1f} pts".replace(".", ",") if dv.get("bonus") else "")
         ev.details["Règles (fantôme)"] = f["regles"]
         s = d.get("sommet")
         if s:                                      # avis seulement : ne change ni l'achat ni la vente
@@ -1012,6 +1018,7 @@ class Engine:
         elif not d.ready:
             why = "pas encore entraînée"
         rep = {k: v for k, v in (d.status or {}).items() if k != "poids"}
+        rep["devs"] = self.devs.status() if self.devs is not None else None
         rep.update({"active": why is None, "pourquoi_inactif": why,
                     "achats_ia": self.journal.trades_by_buy_reason("IA ")})
         return rep
@@ -1179,6 +1186,8 @@ class Engine:
                 t.status, t.reasons = "pré-analyse", ["en file d'attente…"]
                 self.next_eval[t.mint] = now + 2
             return False
+        if self.devs is not None:               # lu dès maintenant : prêt pour la décision à 20 s
+            self.devs.features(t.creator, t.mint, t.created_at)
         t.prescreen, t.status, t.reasons = "pending", "pré-analyse", ["recherche de bundlers et d'insiders…"]
         data = EarlyData(t.mint, t.creator, t.create_sig, t.bonding_curve_key)
         fut = self.pool.submit(run_prescreen, self.cfg, self.analyzer.rpc, data)
@@ -1324,6 +1333,7 @@ class Engine:
         entry["score"], entry["smart"] = f.get("shadow_score"), f.get("smart")
         if f.get("kol_noms"):
             entry["kol"], entry["kol_live"] = f["kol_noms"], f.get("kol_live_noms")
+        entry["dev"] = self._dev(f)
         self.screened.appendleft(entry)
         self._log_decision(entry)
         self._track(t, "écarté", reasons, f)
@@ -1426,6 +1436,8 @@ class Engine:
                 f["createur_courbe"] = creator
                 self.creator_watch.note_launch(t.mint, creator, t.created_at)
                 f.update(self.creator_watch.features(creator, t.mint, t.created_at, time.time()))
+        if self.devs is not None and t.source == "bonding" and not t.migrated:
+            f.update(self.devs.features(f.get("createur_courbe") or t.creator, t.mint, t.created_at))
         if self.tweets is not None and t.source == "bonding" and not t.migrated:
             try:                                        # mode fantôme : noté, jamais utilisé pour décider
                 f.update(self.tweets.features(t.mint, t.name, t.symbol))
@@ -1453,15 +1465,20 @@ class Engine:
                 f["shadow_score"] = round(sc, 4)
         return f
 
+    @staticmethod
+    def _dev(f: dict) -> dict | None:
+        """Passé du créateur, pour l'affichage."""
+        return {k: f.get("dev_" + k) for k in ("lances", "migres", "migres_pct")} if "dev_lances" in f else None
+
     def _live_score(self, t: TokenState) -> tuple:
         """Score fantôme d'un token suivi (recalculé au plus toutes les 2 s)."""
         if self.learner is None:
-            return (None, None, None, None)
+            return (None, None, None, None, None)
         c = self._score_cache.get(t.mint)
         if c and time.time() - c[0] < 2:
             return c[1:]
         f = self._features(t)
-        res = (f.get("shadow_score"), f.get("smart"), f.get("kol_noms"), f.get("kol_live_noms"))
+        res = (f.get("shadow_score"), f.get("smart"), f.get("kol_noms"), f.get("kol_live_noms"), self._dev(f))
         self._score_cache[t.mint] = (time.time(), *res)
         if len(self._score_cache) > 500:
             for m in list(self._score_cache)[:250]:
@@ -1517,7 +1534,7 @@ class Engine:
             "decision": decision, "reasons": reasons[:4], "details": details,
             "age": round(t.age_sec), "name": t.name, "image": t.image, "x_link": t.social_link,
             "score": f.get("shadow_score"), "smart": f.get("smart"),
-            "kol": f.get("kol_noms"), "kol_live": f.get("kol_live_noms"),
+            "kol": f.get("kol_noms"), "kol_live": f.get("kol_live_noms"), "dev": self._dev(f),
             "_ts": time.time(), "_curve": t.bonding_curve_key, "_migrated": bool(t.migrated or t.source != "bonding"),
         })
 
@@ -1868,7 +1885,7 @@ class Engine:
                 "snipe": self._is_snipe(t),
                 "linked": (None if t.linked is None else "…" if t.linked == "pending"
                            else (t.linked.max_group_pct if t.linked.ok else "?")),
-                **dict(zip(("score", "smart", "kol", "kol_live"), self._live_score(t))),
+                **dict(zip(("score", "smart", "kol", "kol_live", "dev"), self._live_score(t))),
             })
         equity = p.equity_sol()
         blk = [b for b in self.portfolio.buy_blockers() if "position" not in b]
