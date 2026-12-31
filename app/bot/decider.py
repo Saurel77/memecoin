@@ -30,7 +30,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import guardrails, replay
+from . import guardrails, replay, situations
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +185,7 @@ KOL_FEATURES = [
     ("trader connu : combien ont acheté", lambda f: _log1p(f.get("kol_n"))),
     ("trader connu : SOL achetés", lambda f: _log1p(f.get("kol_sol"))),
     ("trader connu : revend déjà", lambda f: _log1p(f.get("kol_vendu"))),
+    ("trader connu : en live", lambda f: _log1p(f.get("kol_live"))),
 ]
 
 
@@ -198,7 +199,7 @@ def accepted_features(data_dir) -> list:
 # ---------------------------------------------------------------------------- façons de sortir
 def exit_overrides(cfg, name: str) -> dict:
     """Changements de sortie autorisés par les garde-fous (le stop ne peut que se resserrer)."""
-    ov = {f"exit.{k}": v for k, v in {**AI_EXIT_COMMON, **EXITS.get(name, {})}.items()}
+    ov = {f"exit.{k}": v for k, v in {**AI_EXIT_COMMON, **{**EXITS, **situations.TARGETS}.get(name, {})}.items()}
     ok, _ = guardrails.filter_overrides(cfg, ov)
     return {k.split(".", 1)[1]: v for k, v in ok.items()}
 
@@ -218,6 +219,12 @@ def exit_cfg(cfg, name: str):
 
 def policies(cfg) -> dict[str, dict]:
     return {name: replay.policy_from_cfg(exit_cfg(cfg, name)) for name in EXITS}
+
+
+def target_policies(cfg) -> dict[str, dict]:
+    """Objectifs plus hauts que celui du profil seulement."""
+    return {n: replay.policy_from_cfg(exit_cfg(cfg, n)) for n, ov in situations.TARGETS.items()
+            if ov["take_profit_multiple"] > cfg.exit.take_profit_multiple}
 
 
 # ---------------------------------------------------------------------------- modèle linéaire
@@ -347,10 +354,15 @@ def source_of(r: dict) -> str:
     return "historique" if r.get("source") == "historique" else "direct"
 
 
-def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None = None):
+def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None = None, sits: list | None = None,
+           names: dict | None = None):
     """(photos à 20 s, {sortie: résultat net %}, dates[, sources]) pour les coins dont on peut rejouer la trajectoire.
-    sources : « direct » (vu par le bot) ou « historique » (reconstitué, tools/historique.py)."""
+    sources : « direct » (vu par le bot) ou « historique » (reconstitué, tools/historique.py).
+    sits : reçoit, par coin, (photo + traders connus présents, {objectif: résultat net %}, contexte du marché), pour
+    bot/situations.py ; `names` : adresse -> trader connu."""
+    from .kols import of_row
     pols = policies(cfg)
+    tgt_pols = target_policies(cfg) if sits is not None else {}
     costs = replay.costs_from_cfg(cfg)
     feats, ys, dates, srcs = [], [], [], []
     for r in rows:
@@ -368,6 +380,10 @@ def labels(rows: list[dict], cfg, with_sources: bool = False, peaks: list | None
         feats.append(r["snapshots"][str(DECISION_AGE)])
         if peaks is not None:
             peaks.append(peak_before_stop(pts, pols["standard"]["stop_pct"]))
+        if sits is not None:
+            nets = {"standard": res["standard"], **{n: replay.simulate(pts, p, costs)["pnl_pct"] for n, p in tgt_pols.items()}}
+            sits.append(({**r["snapshots"][str(DECISION_AGE)], **(of_row(r, names or {}, DECISION_AGE) or {})}, nets,
+                         r.get("context") or {}))
         ys.append(res)
         dates.append(r.get("date", ""))
         srcs.append(source_of(r))
@@ -386,6 +402,20 @@ def choose(models: dict[str, Linear], f: dict) -> tuple[str, float, dict]:
     evs = {name: m.predict(f) for name, m in models.items()}
     best = max(evs, key=evs.get)
     return best, evs[best], evs
+
+
+def fit_situations(feats: list[dict], ys: list[dict], sits: list, dates: list[str], features: list | None = None,
+                   min_train: int = 100) -> dict:
+    """Réglages par situation (bot/situations.py) ; le bonus se mesure contre un modèle des jours d'avant."""
+    def predict_before(day, idx):
+        train = [i for i, d in enumerate(dates) if d[:10] < day]
+        if len(train) < min_train:
+            return None
+        if day not in cache:
+            cache[day] = fit_ridge([feats[i] for i in train], [_clip(ys[i]["standard"]) for i in train], features=features)
+        return [cache[day].predict(feats[i]) for i in idx]
+    cache: dict[str, Linear] = {}
+    return situations.fit([s[0] for s in sits], [s[1] for s in sits], [s[2] for s in sits], dates, predict_before)
 
 
 def explore_threshold(models: dict[str, Linear], feats: list[dict]) -> float:
@@ -587,45 +617,53 @@ class Decider:
         self.margin: float | None = None
         self.explore: float | None = None
         self.peak: dict[str, Linear] = {}
+        self.plan: dict = {}                      # objectif et bonus par situation (bot/situations.py)
         self.status: dict = {"etat": "en attente de données"}
         self.lock = threading.Lock()
         self._stop = threading.Event()
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
-            by_name = dict(FEATURES + TWEET_FEATURES + TREND_FEATURES)
+            by_name = dict(FEATURES + TWEET_FEATURES + TREND_FEATURES + KOL_FEATURES)
             feats = [(n, by_name[n]) for n in d["features"]] if d.get("features") else None
             self.models = {k: Linear(v, feats) for k, v in (d.get("models") or {}).items()}
             self.margin = d.get("margin")
             self.explore = d.get("explore")
+            self.plan = d.get("situations") or {}
             self.status = d.get("status") or self.status
             self.peak = {k: Linear(v, feats) for k, v in (d.get("sommet") or {}).items()}
             if set(self.models) != set(EXITS) or not all(m.ready for m in self.models.values()):
                 self.models = {}                   # ancienne version : réentraînement
             if len(self.peak) != 1 + len(PEAK_LEVELS) or not all(m.ready for m in self.peak.values()):
                 self.peak = {}
-        except (OSError, ValueError):
+        except (OSError, ValueError, KeyError):      # KeyError : signal disparu du code → réentraînement
             pass
 
     @property
     def ready(self) -> bool:
         return bool(self.models)
 
-    def decide(self, f: dict) -> dict:
+    def decide(self, f: dict, ctx: dict | None = None) -> dict:
         """{"buy", "mode", "sortie", "esperance", "toutes", "marge", "seuil_exploration"} pour une photo à 20 s.
         mode : « rentable » (espérance > marge validée) ou « exploration » (parmi les mieux classés)."""
         with self.lock:
-            models, margin, explore, peak = self.models, self.margin, self.explore, self.peak
+            models, margin, explore, peak, plan = self.models, self.margin, self.explore, self.peak, self.plan
         if not models:
             return {"buy": False, "mode": None, "sortie": None, "esperance": None, "toutes": {}, "marge": margin,
                     "raison": "pas encore entraînée"}
         name, ev, evs = choose(models, f)
+        sit = situations.pick(plan, f, ctx)
+        if sit:                                      # objectif (et bonus) que l'IA a réglés pour cette situation
+            evs = {(sit["cible"] if k == "standard" else k): v + (sit["bonus"] if k == "standard" else 0.0)
+                   for k, v in evs.items()}
+            name = max(evs, key=evs.get)
+            ev = evs[name]
         mode = None
         if margin is not None:
             mode = "rentable" if ev > margin else None
         elif explore is not None and ev >= explore:
             mode = "exploration"
         return {"buy": mode is not None, "mode": mode, "sortie": name, "esperance": round(ev, 1),
-                "sommet": predict_peak(peak, f) if peak else None,
+                "sommet": predict_peak(peak, f) if peak else None, "situation": sit,
                 "toutes": {k: round(v, 1) for k, v in evs.items()}, "marge": margin,
                 "seuil_exploration": None if explore is None else round(explore, 1)}
 
@@ -663,8 +701,11 @@ class Decider:
             return self.status
         rows = training_rows(rows if rows is not None else self._rows())
         exp = experience(rows, real_trades(self.journal_path), cfg)
+        from .kols import load_list
+        names = {a: w["nom"] for w in load_list(self.dir) for a in w["adresses"]}
         peaks: list = []
-        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True, peaks=peaks)
+        sits: list = []
+        feats, ys, dates, srcs = labels(rows, cfg, with_sources=True, peaks=peaks, sits=sits, names=names)
         days = sorted({d[:10] for d in dates})
         st = {"coins": len(feats), "jours": len(days), "min_coins": MIN_ROWS, "min_jours": MIN_DAYS,
               "maj": time.strftime("%Y-%m-%d %H:%M"), "sorties": list(EXITS),
@@ -685,6 +726,7 @@ class Decider:
         models = fit_all(feats, ys, used)
         peak = fit_peak(feats, peaks, used)
         st["sommet"] = peak_report(feats, peaks, dates, used)
+        st["situations"] = plan = fit_situations(feats, ys, sits, dates, used)
         explore = None if margin is not None else explore_threshold(models, feats)
         best_rows = wf.get(margin if margin is not None else MARGINS[0]) or []
         by_exit = defaultdict(int)
@@ -704,11 +746,11 @@ class Decider:
         })
         with self.lock:
             self.models, self.margin, self.explore, self.status = models, margin, explore, st
-            self.peak = peak
+            self.peak, self.plan = peak, plan
         try:
             self.path.write_text(json.dumps({"models": {k: m.to_dict() for k, m in models.items()},
                                              "margin": margin, "explore": explore, "status": st,
-                                             "features": [n for n, _ in used],
+                                             "features": [n for n, _ in used], "situations": plan,
                                              "sommet": {k: m.to_dict() for k, m in peak.items()}},
                                             ensure_ascii=False), encoding="utf-8")
         except OSError:

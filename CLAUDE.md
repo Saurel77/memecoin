@@ -151,6 +151,14 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   → `data/copies_wallets.jsonl`. `tools/wallets.py` : même étude sur les anciens coins. Résultat du 31/12 : copie −30 %
   net sur 67 allers-retours. Ne pas brancher d'achat sur ces wallets sans preuve ni accord. Adresses : seulement celles
   de comptes publics, relevées sur une source citée.
+- `bot/situations.py` (2026.12.31-3) : objectif de la sortie « standard » choisi par l'IA selon la situation (`SITUATIONS`, de la
+  plus précise à la plus large ; `TARGETS` x1,7 à x3), demande de l'utilisateur du 31/12 (« que ça soit elle qui choisisse »).
+  Refait à chaque réentraînement (`decider.fit_situations`, état `situations` de `data/decider.json`) : plus haut que le profil
+  seulement si l'IC par jours du gain est positif. Bonus / malus d'espérance réduit, seulement avec un trader connu. Simulation,
+  stop et sécurité inchangés. Ajouter une situation = une ligne dans `SITUATIONS` + `matches`, puis rejouer jour par jour.
+- `bot/lives.py` (2026.12.31-3, `LiveWatch`) : qui est en live sur Twitch (champ `twitch` des wallets), par DecAPI (non officiel,
+  gratuit ; une chaîne mal écrite répond « offline ») → `kol_live` dans les photos, `live` dans les copies, `data/lives.jsonl`.
+  Absent = on ne sait pas. Non joignable depuis le shell de Claude.
 - `bot/rattrapage.py` (2026.12.31-2, `CatchUp`) : même copie fictive pour les trades de `TRADERS` (decu) faits bot éteint, par
   l'historique groupé Helius (wallet, puis courbe filtrée par bloc : prix à +5 blocs) → mêmes lignes `copies_wallets.jsonl`
   avec `rattrapage: true` ; état et budget (`CATCHUP_CREDITS` par jour) dans `data/rattrapage_wallets.json`. Coins tirés au

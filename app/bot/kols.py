@@ -1,4 +1,5 @@
-"""Wallets de traders connus (« KOL »), en MODE FANTÔME (2026.12.31-1) : aucune décision du bot ne change.
+"""Wallets de traders connus (« KOL »), 2026.12.31-1. Leurs trades ne sont jamais copiés ; depuis 2026.12.31-2 leur
+présence est un indice pour l'IA (bot/situations.py : objectif et bonus, en simulation).
 
 Liste : bot/wallets_connus.json (livrée avec le bot) + data/wallets_suivis.json (ajouts / retraits de l'utilisateur).
 
@@ -61,7 +62,7 @@ def load_list(data_dir: Path | None) -> list[dict]:
         if not adr or (not perso and w["nom"] in removed):
             continue
         seen.update(adr)
-        out.append({"nom": w["nom"], "x": w.get("x") or "", "adresses": adr, "alerte": w.get("alerte") or "",
+        out.append({"nom": w["nom"], "x": w.get("x") or "", "twitch": w.get("twitch") or "", "adresses": adr, "alerte": w.get("alerte") or "",
                     "perso": perso})
     return out
 
@@ -72,6 +73,33 @@ def read_own(data_dir: Path | None) -> dict:
         return {"ajouts": list(d.get("ajouts") or []), "retires": list(d.get("retires") or [])}
     except (OSError, ValueError, AttributeError):
         return {"ajouts": [], "retires": []}
+
+
+def of_row(r: dict, names: dict[str, str], age: int = 20) -> dict | None:
+    """Traders connus d'un coin déjà suivi, `age` s après sa création : mesure du direct, sinon relue dans les trades
+    bruts (coins d'avant 2026.12.31-1). None : on ne sait pas."""
+    snap = (r.get("snapshots") or {}).get(str(age)) or {}
+    if "kol_n" in snap:
+        return {k: v for k, v in snap.items() if k.startswith("kol_")}
+    b = r.get("brut") or {}
+    wallets = b.get("portefeuilles")
+    if not wallets or (b.get("age_fin") or 0) < age:
+        return None
+    seen: dict[str, list] = {}
+    for d in b.get("debut") or []:
+        n = names.get(wallets[d[0]])
+        if n:
+            seen.setdefault(n, [0.0, False])
+    for t in b.get("trades") or []:
+        n = names.get(wallets[t[1]]) if t[0] <= age else None
+        if n:
+            e = seen.setdefault(n, [0.0, False])
+            if t[2] > 0:
+                e[0] += t[3]
+            else:
+                e[1] = True
+    return {"kol_n": len(seen), "kol_sol": round(sum(e[0] for e in seen.values()), 3),
+            "kol_vendu": sum(e[1] for e in seen.values())}
 
 
 # ---------------------------------------------------------------------------- calcul
@@ -173,6 +201,7 @@ class KolWatch:
         self._day, self._day_reads, self._day_bytes0 = "", 0, 0
         self._last_read = 0.0
         self.catchup = None                             # bot/rattrapage.py
+        self.lives = None                               # bot/lives.py
         self.reload()
         self._load_rows()
 
@@ -187,8 +216,15 @@ class KolWatch:
         (self.data / "wallets_suivis.json").write_text(json.dumps(own, ensure_ascii=False, indent=1), encoding="utf-8")
         self.reload()
 
-    def add(self, name: str, address: str):
+    def channels(self) -> dict[str, str]:
+        return {w["nom"]: w["twitch"] for w in self.list if w["twitch"]}
+
+    def add(self, name: str, address: str, twitch: str = ""):
+        from .lives import CHANNEL
         name, address = str(name or "").strip()[:30], str(address or "").strip()
+        twitch = str(twitch or "").strip().lower().rstrip("/").split("/")[-1]
+        if twitch and not CHANNEL.match(twitch):
+            raise ValueError("chaîne Twitch invalide")
         if not name:
             raise ValueError("donne un nom à ce wallet")
         if not valid_address(address):
@@ -204,7 +240,7 @@ class KolWatch:
             else:
                 if any(w["nom"].lower() == name.lower() for w in self.list):
                     raise ValueError("ce nom est déjà pris")
-                own["ajouts"].append({"nom": name, "adresses": [address]})
+                own["ajouts"].append({"nom": name, "adresses": [address], **({"twitch": twitch} if twitch else {})})
             self._write_own(own)
 
     def remove(self, name: str):
@@ -251,6 +287,12 @@ class KolWatch:
                "kol_vendu": sum(d["vendu"] for d in seen.values())}
         if seen:
             out["kol_noms"] = sorted(seen)
+        if self.lives is not None:                      # absent si on ne sait pas : « pas en live » n'est pas supposé
+            state = {n: self.lives.is_live(n) for n in seen}
+            if not seen or any(v is not None for v in state.values()):
+                out["kol_live"] = sum(bool(v) for v in state.values())
+            if out.get("kol_live"):
+                out["kol_live_noms"] = sorted(n for n, v in state.items() if v)
         return out
 
     # -------- copie fictive
@@ -273,6 +315,7 @@ class KolWatch:
                 elif len(self.open) < MAX_OPEN and self._budget(now) > DAY_CREDITS * 0.2:
                     from .creators import curve_address         # réserve de 20 % : de quoi fermer les copies ouvertes
                     self.open[key] = {"nom": name, "mint": mint, "courbe": curve_address(mint), "t0": now, "sol": sol,
+                                      "live": self.lives.is_live(name) if self.lives is not None else None,
                                       "tok": tok, "vsol": 0.0, "vtok": 0.0, "lire": now + COPY_DELAY_SEC, "p0": None}
                     self.done[key] = now
                 return
@@ -348,6 +391,8 @@ class KolWatch:
                "mise_sol": round(c["sol"], 3), "tenue_s": round(c["t1"] - c["t0"], 1), "eux_pct": own,
                "copie_x": round(x, 4), "copie_pct": round(round_trip(x, self.costs()), 1),
                "sortie": "migré" if migrated else c["sortie"]}
+        if c.get("live") is not None:
+            row["live"] = c["live"]
         self._write_row(row)
 
     def _write_row(self, row: dict):
@@ -399,7 +444,8 @@ class KolWatch:
         by = defaultdict(list)
         for r in rows:
             by[r["nom"]].append(r)
-        out = [{**w, **summarize(by.get(w["nom"], []))} for w in lst]
+        out = [{**w, "live": self.lives.is_live(w["nom"]) if self.lives is not None and w["twitch"] else None,
+                **summarize(by.get(w["nom"], []))} for w in lst]
         rank = {"gagne": 0, "incertain": 1, "perd": 2, "attente": 3}
         out.sort(key=lambda w: (rank[w["etat"]], -w["copies"], w["nom"].lower()))
         st = self.stream
@@ -408,7 +454,10 @@ class KolWatch:
             c = self.costs()
             focus = {"rattrapage": self.catchup.status(), "mise_sol": c["size_sol"],
                      "traders": [detail(n, by.get(n, []), c) for n in self.catchup.traders if any(w["nom"] == n for w in lst)]}
-        return {"focus": focus, "actif": bool(self.enabled()) and st is not None, "wallets": out, "total": summarize(rows),
+        return {"lives": self.lives.status() if self.lives is not None else None,
+                "total_live": summarize([r for r in rows if r.get("live") is True]),
+                "total_hors_live": summarize([r for r in rows if r.get("live") is False]),
+                "focus": focus, "actif": bool(self.enabled()) and st is not None, "wallets": out, "total": summarize(rows),
                 "en_cours": n_open, "ecoutes": st.subscribed() if st is not None else 0, "adresses": len(self.name_of),
                 "min_copies": MIN_COPIES,
                 "budget_epuise": st is not None and self._budget(time.time()) <= DAY_CREDITS * 0.2}

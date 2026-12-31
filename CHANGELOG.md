@@ -1,5 +1,28 @@
 # Journal des versions
 
+## 2026.12.31-3 — l'IA choisit son objectif selon la situation ; traders en live ; 25 traders de plus
+
+**Quoi.**
+- À 20 s, l'IA reconnaît la situation du coin : trader connu en live, plusieurs traders connus, trader connu présent, coin
+  déjà au-dessus de 8 000 $, marché actif, marché calme, ou le reste. Pour chacune, à chaque réentraînement (3 h), elle choisit
+  seule entre l'objectif du profil (x1,5), x1,7, x2, x2,5 et x3. Elle ne monte que si le gain est sûr sur les mêmes coins, et
+  revient d'elle-même au profil sinon. Une situation encore trop rare suit la plus proche.
+- Avec un trader connu, elle ajoute aussi un bonus ou un malus à l'espérance du coin, selon ce que ces coins ont donné.
+- Lives Twitch : le bot vérifie toutes les 2 min environ qui est en live (decu, Cented, AlxCooks, Scharo ; DecAPI, gratuit et
+  sans clé). 🔴 sur les coins et dans la carte « Traders connus », où une chaîne peut être donnée avec un nouveau wallet. « On ne
+  sait pas » n'est jamais pris pour « hors ligne ». Kick, X et YouTube : pas de lecture gratuite sans clé.
+- 83 traders (85 adresses) au lieu de 58 : Casino, Scharo, Latuche, Limfork, AlxCooks, Kreo, Loopierr, Doji, Jidn…
+- Simulation seulement ; stop, mise et contrôles de sécurité inchangés. Personne n'est copié.
+- Corrigé : accepter un signal « trader connu » aurait empêché le bot de redémarrer (2026.12.31-1, jamais publiée).
+
+**Pourquoi.** Demandé le 31/12. Mesuré sur 3 278 coins jugeables par l'IA :
+- trader connu présent (48 coins) : x1,5 → −13,5 % net, x1,7 → −7,5 %, x2 → −7,6 %, x3 → −18,5 %. Elle part donc à x1,7, bonus +5,5 pts ;
+- ailleurs, aucun objectif plus haut n'est sûr : elle garde x1,5. Avec 5 à 7 jours de données elle montait à tort à x1,7 sur les
+  coins ordinaires (−0,1 pt) : 10 jours exigés sans trader connu ;
+- rejoué jour par jour, le résultat de l'IA ne change pas (−10,6 %) : elle n'achète presque aucun coin avec un trader connu
+  (1 sur 48). Le live n'a pas encore d'historique : il s'apprend à partir de maintenant.
+Les coins au-dessus de 8 000 $ sont à +6,1 % net, mais le gain vient du 07/12 et de deux coins : pas une règle.
+
 ## 2026.12.31-2 — copie de decu mesurée aussi quand le bot est éteint
 
 **Quoi.**

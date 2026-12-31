@@ -211,7 +211,7 @@ def make_handler(engine, store):
                     if data.get("retirer"):
                         kw.remove(str(data["retirer"]))
                     else:
-                        kw.add(data.get("nom"), data.get("adresse"))
+                        kw.add(data.get("nom"), data.get("adresse"), data.get("twitch"))
                 except (ValueError, OSError) as exc:
                     raise ConfigError(str(exc))
             elif path == "/api/sell":
