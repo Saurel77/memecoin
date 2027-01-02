@@ -58,7 +58,11 @@ trailing 25 %, « ne décolle pas » à 30 s (x1,1). Pas prouvé sur le top 20 %
   liquidité) toujours active. Jamais de rachat : même mint, ou relance même nom + même lien X
   (`Engine._already_bought`, `Portfolio.bought_before`).
 - Migrés en pause (2026.12.31-5, `OutcomeTracker.migrated_brake`) : pas d'achat tant que les 30 derniers migrés aux
-  critères (prix du pool) ont un net moyen ≤ 0 ; `migrated.auto_brake`. Ne peut que resserrer.
+  critères (prix du pool) ont un net moyen ≤ 0 ; `migrated.auto_brake`. Ne peut que resserrer. Depuis 2027.01.02-1 : mode
+  réel seulement (l'utilisateur veut des achats en simulation).
+- Vente propre aux migrés en simulation (2027.01.02-1, `strategy.migrated_exit_cfg`, `Position.exit_name` « migrés ») :
+  tout à x1,3, stop ≤ 20 %, 15 min, sans « ne décolle pas ». Essai demandé par l'utilisateur, pas prouvé (70 coins,
+  net encore négatif) : à rejuger à 150 trades.
 - Sommet prévu (2026.12.30-1, `decider.fit_peak` / `peak_report`) : avis affiché, sans effet. Essai du 30/12 : ne pas
   s'en servir pour vendre ou choisir sans nouvelle preuve (plus de gagnants mais net pire).
 - `bot/credits.py` : crédits Helius comptés par usage et par heure (`data/credits.jsonl`, calage dans

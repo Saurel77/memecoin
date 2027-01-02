@@ -1,5 +1,21 @@
 # Journal des versions
 
+## 2027.01.02-1 — les coins migrés sont de nouveau achetés en simulation, avec leur propre façon de vendre
+
+**Quoi.** En simulation :
+- plus de pause automatique sur les migrés (elle ne sert plus qu'en mode réel) ;
+- un migré est vendu **en entier à +30 %** (x1,3), stop −20 %, au plus 15 min, sans « ne décolle pas ».
+Les sorties de sécurité, la mise et les coins de la courbe ne changent pas. Réglage « Vente propre aux coins migrés ».
+
+**Pourquoi.** Demandé le 02/01 : continuer d'essayer les migrés (argent fictif) et améliorer le pourcentage de gagnants.
+Rejeu des migrés suivis depuis le 29/12 (prix du pool, frais compris), sorties actuelles → nouvelles :
+- 33 coins qui remplissaient les critères : gagnants 18 % → 52 % ; net par trade −5,6 % → −6,6 % ;
+- dont les 16 depuis le 31/12 : gagnants 12 % → 50 % ; net −8,1 % → −2,8 % ;
+- 70 migrés, refusés compris : gagnants 16 % → 51 % ; net −10,8 % → −8,9 %.
+**Limites.** Peu de coins, et la variante a été choisie parmi 16 sur ces mêmes coins : le vrai résultat sera sûrement
+moins bon. **Le net reste négatif** : on gagne plus souvent, des gains plus petits (+30 %) face à des pertes de −20 % et
+plus. Les critères d'achat n'ont pas été touchés : aucun ne trie de façon stable (254 trades réels).
+
 ## 2026.12.31-5 — les coins migrés se mettent en pause quand ils perdent
 
 **Quoi.** Tant que les 30 derniers coins migrés qui remplissaient les critères auraient perdu de l'argent (frais
