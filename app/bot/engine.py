@@ -23,7 +23,8 @@ from .portfolio import Portfolio, Position
 from .metadata import SocialResult, check_socials
 from .prescreen import EarlyData, PrescreenResult, run_prescreen
 from .pumpportal import classify
-from .strategy import ExitDecision, after_tp_plan, exit_decision, real_curve_sol, stall_check
+from .strategy import (MIGRATED_EXIT, ExitDecision, after_tp_plan, exit_decision, migrated_exit_cfg, real_curve_sol,
+                       stall_check)
 from .tracker import PUMP_SUPPLY, TokenState
 
 log = logging.getLogger("bot")
@@ -995,9 +996,9 @@ class Engine:
         if c is None:
             from .decider import exit_cfg
             try:
-                c = exit_cfg(self.cfg, name)
+                c = migrated_exit_cfg(self.cfg) if name == MIGRATED_EXIT else exit_cfg(self.cfg, name)
             except Exception as exc:
-                log.warning("Sortie IA « %s » illisible (%s) : sorties du profil", name, exc)
+                log.warning("Sortie « %s » illisible (%s) : sorties du profil", name, exc)
                 c = self.cfg
             self._exit_cfgs = {k: v for k, v in self._exit_cfgs.items() if k[0] == id(self.cfg)}
             self._exit_cfgs[key] = c
@@ -1060,8 +1061,14 @@ class Engine:
             blockers = ["position ouverte : observation seulement"]
         return blockers
 
+    def _migrated_exit_name(self, t: TokenState) -> str:
+        """Façon de vendre d'un coin migré en simulation ("" = sorties du profil)."""
+        migrated = t.migrated or t.source != "bonding"
+        return MIGRATED_EXIT if migrated and self.cfg.migrated.own_exit and self.executor.name == "paper" else ""
+
     def _migrated_brake(self) -> tuple[int, float] | None:
-        if not self.cfg.migrated.auto_brake or self.outcomes is None:
+        # en simulation, l'utilisateur veut que le bot continue d'essayer les migrés (02/01/2027) : pause en réel seulement
+        if self.executor.name == "paper" or not self.cfg.migrated.auto_brake or self.outcomes is None:
             return None
         return self.outcomes.migrated_brake()
 
@@ -1511,6 +1518,8 @@ class Engine:
             if decision == "ACHAT" and t.ai_exit:
                 from .decider import exit_cfg
                 cfg = exit_cfg(self.cfg, t.ai_exit)
+            elif self._migrated_exit_name(t):
+                cfg = self.exit_cfg_for(type("P", (), {"exit_name": MIGRATED_EXIT})())
             x = cfg.exit
             migrated, snipe = bool(t.migrated or t.source != "bonding"), self._is_snipe(t)
             self.outcomes.add(Pending(
@@ -1600,7 +1609,7 @@ class Engine:
                                if b >= big and w not in (t.creator, t.bonding_curve_key)},
             entry_liquidity=real_curve_sol(t) if on_curve else 0.0,
             liquidity_unit="curve" if on_curve else "",
-            exit_name=t.ai_exit or "", ai_mode=t.ai_mode or "",
+            exit_name=t.ai_exit or self._migrated_exit_name(t), ai_mode=t.ai_mode or "",
         )
         self.portfolio.record_buy(pos)
         self.portfolio.note_bought(self._identity(t))

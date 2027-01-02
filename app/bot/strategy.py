@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import guardrails
 from .config import Config
 from .portfolio import Position
 from .tracker import PUMP_SUPPLY, TokenState
@@ -15,6 +16,23 @@ class ExitDecision:
     sell_fraction: float      # part de ce qu'il reste à vendre (0..1)
     reason: str
     kind: str                 # stop | tp | trailing | dev | holder | liquidity | takeoff | max_hold | manual
+
+
+MIGRATED_EXIT = "migrés"      # Position.exit_name des coins migrés qui ont leur propre façon de vendre
+
+
+def migrated_exit_cfg(cfg: Config) -> Config:
+    """Réglages de sortie des coins migrés (simulation) : tout vendre à l'objectif, sans « ne décolle pas » ni
+    « coin figé ». Le stop ne peut que se resserrer ; les sorties de sécurité (créateur, gros holder, liquidité)
+    restent celles du profil."""
+    data = cfg.to_dict()
+    m = cfg.migrated
+    data["exit"].update(take_profit_multiple=m.exit_take_profit_multiple, take_profit_mode="tout",
+                        stop_loss_pct=guardrails.clamp_stop(cfg, m.exit_stop_loss_pct), no_takeoff_exit=False,
+                        stall_exit=False, max_hold_minutes=m.exit_max_hold_minutes)
+    c = Config(data)
+    c.warnings = []
+    return c
 
 
 def real_curve_sol(t: TokenState) -> float:
